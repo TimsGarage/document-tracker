@@ -1,0 +1,145 @@
+import { isFinger, TapDetector } from '$lib/gestures';
+import { charRectAt, selectionQuads, snapToText, type PdfPoint } from '$lib/pdf/geometry';
+import type { PageView } from '$lib/pdf/pdf';
+import { moveTwoFinger, pDist, centroid, startTwoFingerGesture, endPointer, applyPan } from './pinch';
+import { registerClick, replaceMultiClick, sendHighlight, sendStroke, clickQuad, eraseAt } from './ops';
+import { recordCreate } from '$lib/history';
+import { uid } from '$lib/util';
+import { toPdf, pdfToScreen } from './render';
+import { isDrawTool } from './types';
+import type { EditorStore } from './store.svelte';
+
+const tapDetector = new TapDetector();
+
+export function onPointerDown(store: EditorStore, pv: PageView, e: PointerEvent): void {
+  const int = store.int;
+  int.activePointers.set(e.pointerId, {
+    x: e.clientX,
+    y: e.clientY,
+    startX: e.clientX,
+    startY: e.clientY,
+    startAt: Date.now(),
+    type: e.pointerType
+  });
+  if (int.activePointers.size === 2) {
+    startTwoFingerGesture(store, [...int.activePointers.values()]);
+    return;
+  }
+  if (int.activePointers.size > 2) return;
+  if (e.button !== 0 || store.tool === 'select') return;
+  (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  if (isFinger(e) && isDrawTool(store.tool)) {
+    // finger scrolls, apple pen draws/erases
+    int.fingerPanId = e.pointerId;
+    int.panLast = { x: e.clientX, y: e.clientY };
+    return;
+  }
+  const [x, y] = toPdf(store, pv, e);
+  if (store.tool === 'eraser') {
+    int.erasing = true; // button is down: erase on this press and while dragging
+    eraseAt(store, pv, { x, y });
+    return;
+  }
+  if (store.tool === 'pen') {
+    if (!store.strokeId) store.strokeId = uid();
+    store.drawing = { kind: 'pen', page: pv.num, points: [[x, y]] };
+  } else if (store.tool === 'highlight') {
+    store.drawing = {
+      kind: 'highlight',
+      page: pv.num,
+      anchor: { x, y },
+      caret: { x, y },
+      click: registerClick(store, { x, y })
+    };
+  } else if (store.tool === 'text') {
+    const snapped = snapToText(pv.textItems, { x, y });
+    if (snapped) {
+      const [sx, sy] = pdfToScreen(pv, snapped.x, snapped.y);
+      store.textDraft = { page: pv.num, x: snapped.x, y: snapped.y, sx, sy, value: '' };
+    }
+  }
+}
+
+export function onPointerMove(store: EditorStore, pv: PageView, e: PointerEvent): void {
+  const int = store.int;
+  const track = int.activePointers.get(e.pointerId);
+  if (track) {
+    track.x = e.clientX;
+    track.y = e.clientY;
+  }
+  if (int.activePointers.size >= 2) {
+    const pts = [...int.activePointers.values()];
+    moveTwoFinger(store, centroid(pts), pDist(pts[0], pts[1]));
+    return;
+  }
+  if (int.fingerPanId === e.pointerId && track) {
+    applyPan(store, track.x, track.y); // one-finger scroll in draw mode
+    return;
+  }
+  const [x, y] = toPdf(store, pv, e);
+  if (store.tool === 'eraser' && int.erasing) {
+    eraseAt(store, pv, { x, y }); // drag to erase continuously while held
+    return;
+  }
+  const drawing = store.drawing;
+  if (!drawing || drawing.page !== pv.num) {
+    store.hover = store.tool === 'highlight' ? { page: pv.num, x, y } : null;
+    return;
+  }
+  if (drawing.kind === 'pen') {
+    drawing.points.push([x, y]);
+    const now = Date.now();
+    if (now - int.lastStrokeSent > 80) {
+      int.lastStrokeSent = now;
+      sendStroke(store);
+    }
+  } else {
+    drawing.caret = { x, y };
+  }
+}
+
+export function onPointerUp(store: EditorStore, pv: PageView): void {
+  const int = store.int;
+  const drawing = store.drawing;
+  if (!drawing || drawing.page !== pv.num) return;
+  if (drawing.kind === 'pen') {
+    const op = sendStroke(store);
+    if (op) store.history = recordCreate(store.history, op);
+    store.strokeId = null;
+  } else {
+    // character-level text selection on drag; clicks: 1 = nothing, 2 = word, 3 = line
+    const { anchor, caret, click } = drawing;
+    const dist = Math.hypot(caret.x - anchor.x, caret.y - anchor.y);
+    if (dist >= 3) {
+      int.clickCount = 0;
+      int.lastClickPos = null;
+      store.multiClickOp = null;
+      sendHighlight(store, pv, selectionQuads(pv.textItems, anchor, caret));
+    } else if (click === 'double' || click === 'triple') {
+      replaceMultiClick(store, anchor);
+      const q = clickQuad(store, pv, anchor, click);
+      if (q) {
+        const op = sendHighlight(store, pv, [q]);
+        if (op) store.multiClickOp = { id: op.id, x: anchor.x, y: anchor.y };
+      }
+    }
+  }
+  store.drawing = null;
+}
+
+export function onPointerEnd(store: EditorStore, e: PointerEvent): void {
+  endPointer(store, e, tapDetector);
+}
+
+export function cancelDrawing(store: EditorStore): void {
+  store.drawing = null;
+  store.strokeId = null;
+  store.int.fingerPanId = null;
+}
+
+/** Hover char rect for the indicator (null when not over text). */
+export function hoverCharRect(pv: PageView, hover: { x: number; y: number } | null) {
+  return hover ? charRectAt(pv.textItems, hover) : null;
+}
+
+export type { PdfPoint };

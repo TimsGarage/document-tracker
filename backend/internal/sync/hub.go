@@ -1,0 +1,118 @@
+// Package sync implements the live-collaboration hub: one "room" per document
+// over a WebSocket. Clients send ops, the server persists them and broadcasts
+// to everyone in the room (including the sender, as an ack).
+package sync
+
+import (
+	"encoding/json"
+	"sync"
+
+	"documentos/backend/internal/models"
+
+	"github.com/gorilla/websocket"
+)
+
+// Envelope is the WebSocket message envelope used in both directions.
+type Envelope struct {
+	Type     string              `json:"type"` // welcome|snapshot|op|delete|presence|pong|error
+	Op       *models.Annotation  `json:"op,omitempty"`
+	Ops      []models.Annotation `json:"ops,omitempty"`
+	ID       string              `json:"id,omitempty"`
+	DocID    uint64              `json:"docId,omitempty"`
+	Count    int                 `json:"count,omitempty"`
+	ClientID string              `json:"clientId,omitempty"`
+	Error    string              `json:"error,omitempty"`
+}
+
+// Client is a single WebSocket connection.
+type Client struct {
+	conn *websocket.Conn
+	send chan []byte
+}
+
+// NewClient wraps a connection. The write pump is started on Register.
+func NewClient(conn *websocket.Conn) *Client {
+	return &Client{conn: conn, send: make(chan []byte, 256)}
+}
+
+func (c *Client) writePump() {
+	for msg := range c.send {
+		if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+			break
+		}
+	}
+	c.conn.Close()
+}
+
+// Send queues an envelope for delivery (never blocks the caller).
+func (c *Client) Send(env Envelope) {
+	data, err := json.Marshal(env)
+	if err != nil {
+		return
+	}
+	select {
+	case c.send <- data:
+	default:
+	}
+}
+
+// Hub tracks rooms (docID -> clients).
+type Hub struct {
+	mu    sync.Mutex
+	rooms map[uint64]map[*Client]struct{}
+}
+
+func NewHub() *Hub {
+	return &Hub{rooms: make(map[uint64]map[*Client]struct{})}
+}
+
+// Register adds the client to the room and starts its write pump.
+func (h *Hub) Register(docID uint64, c *Client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.rooms[docID] == nil {
+		h.rooms[docID] = make(map[*Client]struct{})
+	}
+	h.rooms[docID][c] = struct{}{}
+	go c.writePump()
+}
+
+// Unregister removes the client and closes its send channel (ends write pump).
+func (h *Hub) Unregister(docID uint64, c *Client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if room, ok := h.rooms[docID]; ok {
+		if _, ok := room[c]; ok {
+			delete(room, c)
+			close(c.send)
+		}
+		if len(room) == 0 {
+			delete(h.rooms, docID)
+		}
+	}
+}
+
+// Broadcast sends an envelope to every client in the room. All sends happen
+// under the hub lock so a closed channel is never written to.
+func (h *Hub) Broadcast(docID uint64, env Envelope) {
+	data, err := json.Marshal(env)
+	if err != nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.rooms[docID] {
+		select {
+		case c.send <- data:
+		default: // slow consumer: drop rather than block the room
+		}
+	}
+}
+
+// BroadcastPresence announces the number of connected clients in the room.
+func (h *Hub) BroadcastPresence(docID uint64) {
+	h.mu.Lock()
+	n := len(h.rooms[docID])
+	h.mu.Unlock()
+	h.Broadcast(docID, Envelope{Type: "presence", DocID: docID, Count: n})
+}

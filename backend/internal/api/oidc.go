@@ -1,0 +1,138 @@
+package api
+
+import (
+	"crypto/hmac"
+	"crypto/tls"
+	"net/http"
+	"strings"
+	"time"
+
+	tapuoidc "github.com/timsgarage/tapu/sdk/go/oidc"
+
+	"github.com/gin-gonic/gin"
+)
+
+// redirectRewriter rewrites same-origin redirect targets to the frontend
+// origin, so after the OAuth callback (which runs on the API host) the
+// browser lands back on the frontend, not on the API.
+type redirectRewriter struct {
+	gin.ResponseWriter
+	frontend string
+}
+
+func (w *redirectRewriter) WriteHeader(code int) {
+	if w.frontend != "" && code >= 300 && code < 400 {
+		if loc := w.Header().Get("Location"); strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") {
+			w.Header().Set("Location", w.frontend+loc)
+		}
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// postLoginLocation maps a sanitized path to the final redirect target.
+func (s *Server) postLoginLocation(path string) string {
+	if s.cfg.FrontendURL != "" {
+		return s.cfg.FrontendURL + path
+	}
+	return path
+}
+
+// forwardedProtoTLS lets the SDK mark cookies Secure when TLS is terminated
+// by a reverse proxy (the Go server itself sees plain HTTP). The SDK sets
+// Secure based on r.TLS != nil.
+func forwardedProtoTLS() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.GetHeader("X-Forwarded-Proto") == "https" && c.Request.TLS == nil {
+			c.Request.TLS = &tls.ConnectionState{}
+		}
+		c.Next()
+	}
+}
+
+// Login handles GET /auth/login. In production it redirects to Tapu's
+// /oauth/authorize (the backend is the confidential OAuth client); in dev
+// mode it sets the dev session cookie directly.
+func (s *Server) Login(c *gin.Context) {
+	returnTo := tapuoidc.SanitizeRedirect(c.Query("return_to"))
+	if c.Query("redirect") != "" {
+		returnTo = tapuoidc.SanitizeRedirect(c.Query("redirect"))
+	}
+	if s.oidcClient == nil {
+		// Dev mode: no Tapu server — issue the dev session cookie directly.
+		c.SetCookie(s.cookieName, "dev-token", int((24 * time.Hour).Seconds()), "/", "", false, true)
+		c.Redirect(http.StatusFound, s.postLoginLocation(returnTo))
+		return
+	}
+	// The SDK handler reads the "redirect" query param; the frontend SDK
+	// sends "return_to" — map it over.
+	if rt := c.Query("return_to"); rt != "" {
+		q := c.Request.URL.Query()
+		q.Set("redirect", rt)
+		c.Request.URL.RawQuery = q.Encode()
+	}
+	s.oidcClient.LoginHandler(c.Writer, c.Request)
+}
+
+// Callback handles GET /auth/callback — the redirect URI registered in Tapu.
+// The SDK exchanges the code (confidential client + PKCE) and sets the
+// HttpOnly session cookie.
+func (s *Server) Callback(c *gin.Context) {
+	if s.oidcClient == nil {
+		c.Redirect(http.StatusFound, s.postLoginLocation("/"))
+		return
+	}
+	// The SDK redirects to the path stored in the OAuth state cookie; when
+	// the frontend lives on another host, rewrite that redirect to it.
+	if s.cfg.FrontendURL != "" {
+		c.Writer = &redirectRewriter{ResponseWriter: c.Writer, frontend: s.cfg.FrontendURL}
+	}
+	s.oidcClient.CallbackHandler(c.Writer, c.Request)
+}
+
+// Logout handles POST /auth/logout. Cookie-based logouts must present the
+// CSRF token (same rule as API mutations); it clears the session cookie.
+func (s *Server) Logout(c *gin.Context) {
+	if v, ok := c.Get(cookieAuthKey); ok && v.(bool) {
+		ck, _ := c.Cookie(s.cookieName)
+		if !hmac.Equal([]byte(c.GetHeader("X-CSRF-Token")), []byte(csrfFor(s.csrfSecret, ck))) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "invalid_csrf_token"})
+			return
+		}
+	}
+	if s.oidcClient != nil {
+		s.oidcClient.LogoutHandler(c.Writer, c.Request) // clears cookie, 204
+		return
+	}
+	c.SetCookie(s.cookieName, "", -1, "/", "", false, true)
+	c.Status(http.StatusNoContent)
+}
+
+// MeSession handles GET /auth/me for the frontend SDK: returns the session
+// user plus the CSRF token the browser must send on mutations. 401 when
+// unauthenticated (the SDK maps that to "logged out").
+func (s *Server) MeSession(c *gin.Context) {
+	raw := s.sessionToken(c)
+	if raw == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
+		return
+	}
+	claims, err := s.mw.VerifyToken(c.Request.Context(), raw)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid_token", "message": err.Error()})
+		return
+	}
+	expiresAt := ""
+	if claims.ExpiresAt != nil {
+		expiresAt = claims.ExpiresAt.Format(time.RFC3339)
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"authenticated": true,
+		"user": gin.H{
+			"sub":                claims.Subject,
+			"preferred_username": claims.Username,
+			"scope":              claims.Scope,
+			"sessionExpiresAt":   expiresAt,
+		},
+		"csrfToken": csrfFor(s.csrfSecret, raw),
+	})
+}

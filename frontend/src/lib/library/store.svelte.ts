@@ -1,0 +1,150 @@
+import * as api from '$lib/api';
+import { buildFolderTree, folderDocCounts } from '$lib/tree';
+import type { DocumentDto, Folder, Tag } from '$lib/types';
+
+/** Library page state + data operations. */
+export class LibraryStore {
+  folders = $state<Folder[]>([]);
+  tags = $state<Tag[]>([]);
+  docs = $state<DocumentDto[]>([]);
+  allDocs = $state<DocumentDto[]>([]);
+  selFolder = $state<number | 'unfiled' | null>(null);
+  selTag = $state<number | null>(null);
+  q = $state('');
+  error = $state('');
+  busy = $state(false);
+  dragOver = $state(false);
+
+  showFolderModal = $state(false);
+  folderName = $state('');
+  folderParent = $state<number | null>(null);
+
+  showTagModal = $state(false);
+  tagName = $state('');
+  tagColor = $state('#6366f1');
+
+  editingDoc = $state<DocumentDto | null>(null);
+  showEditModal = $state(false);
+  editTitle = $state('');
+  editFolder = $state<number | null>(null);
+
+  tree = $derived(buildFolderTree(this.folders));
+  counts = $derived(folderDocCounts(this.allDocs));
+
+  async refreshMeta(): Promise<void> {
+    [this.folders, this.tags, this.allDocs] = await Promise.all([
+      api.listFolders(),
+      api.listTags(),
+      api.listDocuments()
+    ]);
+  }
+
+  async refreshDocs(): Promise<void> {
+    try {
+      this.docs = await api.listDocuments({
+        folderId: this.selFolder ?? undefined,
+        tagId: this.selTag ?? undefined,
+        q: this.q.trim() || undefined
+      });
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async refreshAll(): Promise<void> {
+    await this.refreshMeta();
+    await this.refreshDocs();
+  }
+
+  async onUpload(files: FileList | null): Promise<void> {
+    if (!files || files.length === 0) return;
+    this.busy = true;
+    this.error = '';
+    try {
+      for (const f of Array.from(files)) {
+        await api.uploadDocument(f, {
+          folderId: typeof this.selFolder === 'number' ? this.selFolder : null,
+          tagIds: this.selTag ? [this.selTag] : []
+        });
+      }
+      await this.refreshAll();
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  openFolderModal(parentId: number | null): void {
+    this.folderParent = parentId;
+    this.folderName = '';
+    this.showFolderModal = true;
+  }
+
+  async submitFolder(): Promise<void> {
+    if (!this.folderName.trim()) return;
+    await api.createFolder(this.folderName.trim(), this.folderParent);
+    this.showFolderModal = false;
+    await this.refreshMeta();
+  }
+
+  async removeFolder(id: number): Promise<void> {
+    if (!confirm('Delete this folder? Documents inside become unfiled.')) return;
+    await api.deleteFolder(id);
+    if (this.selFolder === id) this.selFolder = null;
+    await this.refreshAll();
+  }
+
+  async submitTag(): Promise<void> {
+    if (!this.tagName.trim()) return;
+    await api.createTag(this.tagName.trim(), this.tagColor);
+    this.showTagModal = false;
+    this.tagName = '';
+    await this.refreshMeta();
+  }
+
+  async removeTag(id: number): Promise<void> {
+    if (!confirm('Delete this tag from all documents?')) return;
+    await api.deleteTag(id);
+    if (this.selTag === id) this.selTag = null;
+    await this.refreshAll();
+  }
+
+  openEdit(doc: DocumentDto): void {
+    this.editingDoc = doc;
+    this.editTitle = doc.title;
+    this.editFolder = doc.folderId;
+    this.showEditModal = true;
+  }
+
+  async submitEdit(): Promise<void> {
+    if (!this.editingDoc) return;
+    await api.updateDocument(this.editingDoc.id, {
+      title: this.editTitle.trim(),
+      folderId: this.editFolder
+    });
+    this.showEditModal = false;
+    await this.refreshAll();
+  }
+
+  async removeDoc(doc: DocumentDto): Promise<void> {
+    if (!confirm(`Delete "${doc.title}" and all its annotations?`)) return;
+    await api.deleteDocument(doc.id);
+    await this.refreshAll();
+  }
+
+  async toggleDocTag(doc: DocumentDto, tag: Tag): Promise<void> {
+    const has = doc.tags.some((t) => t.id === tag.id);
+    // the API returns the updated document — use it so the open edit modal
+    // updates reactively
+    const updated = has
+      ? await api.detachTag(doc.id, tag.id)
+      : await api.attachTag(doc.id, tag.id);
+    if (this.editingDoc?.id === doc.id) this.editingDoc = updated;
+    await this.refreshAll();
+  }
+}
+
+export const fmtSize = (n: number): string =>
+  n > 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+export const fmtDate = (iso: string): string => new Date(iso).toLocaleDateString();

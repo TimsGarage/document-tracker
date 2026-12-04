@@ -1,0 +1,83 @@
+# Example production-style deployment for Documentos.
+#
+# Copy to docker-compose.yml (or use `docker compose -f docker-compose.example.yml up`)
+# and fill in the Tapu values in .env (see .env.example).
+#
+# The images below are placeholders — either build them locally:
+#   make build-images        # tags documentos-backend / documentos-frontend
+# or use the images published by the GitHub Actions workflows
+# (.github/workflows/*-docker.yml) on every v*.*.* tag, e.g.
+#   ghcr.io/<owner>/documentos/backend:v1.2.3
+#
+# Split-host layout (api.<domain> -> backend, <domain> -> frontend):
+#   API_URL=https://api.documents.timsalokat.dev
+#   CORS_ORIGIN=https://documents.timsalokat.dev   (must be the exact frontend
+#     origin — never "*", because cookies require credentials)
+#   TAPU_REDIRECT_URI=https://api.documents.timsalokat.dev/auth/callback
+# Register audience "documentos-api" and a CONFIDENTIAL OAuth client with that
+# exact redirect URI in the Tapu admin UI. The session cookie is set on the
+# API host only; the frontend (same site, different subdomain) reaches it via
+# credentialed cross-origin requests, which SameSite=Lax allows.
+
+services:
+  backend:
+    image: documentos-backend:latest
+    # build: ./backend
+    container_name: documentos-backend
+    restart: unless-stopped
+    environment:
+      PORT: "8080"                       # internal port
+      DATA_DIR: /data
+      DB_DRIVER: sqlite                  # or "postgres" + DATABASE_URL
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://documents.timsalokat.dev}
+      # Tapu IAM — required in production (dev mode is refused when APP_ENV=production)
+      APP_ENV: production
+      TAPU_ISSUER_URL: ${TAPU_ISSUER_URL:?set TAPU_ISSUER_URL in .env}
+      TAPU_AUDIENCE: ${TAPU_AUDIENCE:-documentos-api}
+      # Confidential OAuth client — the backend runs the Tapu login flow and
+      # sets an HttpOnly session cookie; the browser never sees tokens.
+      TAPU_CLIENT_ID: ${TAPU_CLIENT_ID:?set TAPU_CLIENT_ID in .env}
+      TAPU_CLIENT_SECRET: ${TAPU_CLIENT_SECRET:?set TAPU_CLIENT_SECRET in .env}
+      TAPU_REDIRECT_URI: ${TAPU_REDIRECT_URI:-https://api.documents.timsalokat.dev/auth/callback}
+      CSRF_SECRET: ${CSRF_SECRET:-}
+      # Public frontend origin — after the OAuth callback on the API host the
+      # browser is redirected back to the frontend, not left on the API host.
+      FRONTEND_URL: ${FRONTEND_URL:-https://documents.timsalokat.dev}
+      # DATABASE_URL: postgres://documentos:secret@postgres:5432/documentos?sslmode=disable
+    volumes:
+      - documentos-data:/data
+    expose:
+      - "8080"
+    networks:
+      - documentos
+
+  frontend:
+    image: documentos-frontend:latest
+    # build: ./frontend
+    container_name: documentos-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      # URL that BROWSERS use to reach the backend (REST + WebSocket)
+      API_URL: ${API_URL:-https://api.documents.timsalokat.dev}
+      # No Tapu config needed in the browser anymore — auth is cookie-based.
+    ports:
+      - "3000:3000"
+    networks:
+      - documentos
+
+# Put a reverse proxy (nginx/caddy/traefik) in front of both services:
+#   api.documents.timsalokat.dev  -> backend:8080   (REST + WS upgrade + /auth/*)
+#   documents.timsalokat.dev      -> frontend:3000
+# Send X-Forwarded-Proto: https to the backend so session cookies are Secure.
+# (Alternative: same-host layout — route documents.timsalokat.dev/api/* to the
+# backend and set API_URL=https://documents.timsalokat.dev; then the cookie is
+# same-origin and no CORS is involved.)
+
+volumes:
+  documentos-data:
+
+networks:
+  documentos:
+    driver: bridge

@@ -1,0 +1,150 @@
+<script lang="ts">
+  import { charRectAt, rectTop, rectRight } from '$lib/pdf/geometry';
+  import { pageOps, liveSelectionQuads } from './ops';
+  import {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerEnd,
+    cancelDrawing
+  } from './pointer';
+  import { strokePoints, quadPoints, pdfToScreen } from './render';
+  import type { HighlightData, StrokeData } from '$lib/types';
+  import type { PageView } from '$lib/pdf/pdf';
+  import { isDrawTool } from './types';
+  import type { EditorStore } from './store.svelte';
+
+  let { store, pv }: { store: EditorStore; pv: PageView } = $props();
+
+  const isDrawMode = $derived(isDrawTool(store.tool));
+</script>
+
+<svg
+  class="overlay"
+  class:select-mode={store.tool === 'select'}
+  class:hl-mode={store.tool === 'highlight'}
+  class:eraser-mode={store.tool === 'eraser'}
+  class:draw-mode={isDrawMode}
+  width={pv.width}
+  height={pv.height}
+  viewBox="0 0 {pv.width} {pv.height}"
+  onpointerdown={(e) => onPointerDown(store, pv, e)}
+  onpointermove={(e) => onPointerMove(store, pv, e)}
+  onpointerup={(e) => { onPointerEnd(store, e); onPointerUp(store, pv); }}
+  onpointercancel={(e) => { onPointerEnd(store, e); cancelDrawing(store); }}
+  onpointerleave={(e) => { onPointerEnd(store, e); store.hover = null; }}
+>
+  {#if store.tool === 'highlight' && store.hover && store.hover.page === pv.num && !store.drawing}
+    {@const cr = charRectAt(pv.textItems, store.hover)}
+    {#if cr}
+      {@const [hx1, hy1] = pdfToScreen(pv, cr.x, rectTop(cr))}
+      {@const [hx2, hy2] = pdfToScreen(pv, rectRight(cr), cr.y)}
+      <rect class="hover-char" x={hx1} y={hy1} width={Math.max(1, hx2 - hx1)} height={Math.max(1, hy2 - hy1)} />
+      <rect class="hover-char-bar" x={hx1} y={hy2 - 2} width={Math.max(1, hx2 - hx1)} height="2" />
+    {/if}
+  {/if}
+
+  {#each pageOps(store, pv.num) as op (op.id)}
+    {#if op.kind === 'stroke'}
+      {@const d = op.data as StrokeData}
+      <polyline
+        class="shape"
+        class:selected={store.selected === op.id}
+        points={strokePoints(pv, d)}
+        fill="none"
+        stroke={d.color}
+        stroke-width={d.width * pv.viewport.scale}
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        onpointerdown={(e) => { if (store.tool === 'select') { e.stopPropagation(); store.selected = op.id; } }}
+      />
+    {:else if op.kind === 'highlight'}
+      {@const d = op.data as HighlightData}
+      {#each d.quads as q, qi (qi)}
+        <polygon
+          class="shape"
+          class:selected={store.selected === op.id}
+          points={quadPoints(pv, q)}
+          fill={d.color}
+          opacity="0.45"
+          onpointerdown={(e) => { if (store.tool === 'select') { e.stopPropagation(); store.selected = op.id; } }}
+        />
+      {/each}
+    {/if}
+  {/each}
+
+  {#if store.drawing && store.drawing.page === pv.num && store.drawing.kind === 'pen'}
+    <polyline
+      points={strokePoints(pv, { points: store.drawing.points, color: store.penColor, width: store.penWidth })}
+      fill="none"
+      stroke={store.penColor}
+      stroke-width={store.penWidth * pv.viewport.scale}
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  {/if}
+  {#if store.drawing && store.drawing.page === pv.num && store.drawing.kind === 'highlight'}
+    {#each liveSelectionQuads(store, pv, store.drawing) as q, qi (qi)}
+      <polygon
+        class="live-selection"
+        points={quadPoints(pv, q)}
+        fill={store.hlColor}
+        opacity="0.5"
+        stroke={store.hlColor}
+        stroke-opacity="0.9"
+        stroke-width="1"
+      />
+    {/each}
+  {/if}
+</svg>
+
+<style>
+  .overlay {
+    position: absolute;
+    inset: 0;
+    /* select/text tools: let vertical drags scroll the page */
+    touch-action: pan-y;
+  }
+
+  /* pen/highlight: capture the whole gesture (two-finger pan is handled in JS) */
+  .overlay.draw-mode {
+    touch-action: none;
+  }
+
+  .overlay.select-mode {
+    pointer-events: none;
+  }
+
+  .overlay.select-mode :global(.shape) {
+    pointer-events: all;
+    cursor: pointer;
+  }
+
+  .overlay.hl-mode {
+    cursor: text;
+  }
+
+  .overlay.eraser-mode {
+    cursor: cell;
+  }
+
+  .shape.selected {
+    filter: drop-shadow(0 0 4px var(--accent));
+  }
+
+  .hover-char {
+    fill: var(--accent);
+    opacity: 0.18;
+    pointer-events: none;
+  }
+
+  .hover-char-bar {
+    fill: var(--accent);
+    opacity: 0.9;
+    pointer-events: none;
+  }
+
+  .live-selection {
+    pointer-events: none;
+  }
+</style>

@@ -1,0 +1,191 @@
+import type { AnnotationOp, DocumentDto, Folder, Tag } from './types';
+
+// CSRF provider is registered by auth.svelte.ts at app start (kept indirect
+// so unit tests can import this module without the Svelte runes runtime).
+let csrfProvider: () => string = () => '';
+export function __setCsrfProvider(fn: () => string): void {
+  csrfProvider = fn;
+}
+
+declare global {
+  interface Window {
+    __API_URL__?: string;
+  }
+}
+
+// Test hook: override the API base (used by unit tests).
+let baseOverride: string | null = null;
+export function __setApiBase(base: string | null): void {
+  baseOverride = base;
+}
+
+/** Base URL of the Go backend (no trailing slash). */
+export function apiBase(): string {
+  if (baseOverride) return baseOverride;
+  if (typeof window !== 'undefined' && window.__API_URL__) return window.__API_URL__;
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  return env?.PUBLIC_API_URL || 'http://localhost:8080';
+}
+
+/** WebSocket base derived from the API base. */
+export function wsBase(): string {
+  return apiBase().replace(/^http/, 'ws');
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  const method = (init?.method ?? 'GET').toUpperCase();
+  // Cookie session: the HttpOnly cookie is sent automatically; mutations
+  // must carry the CSRF token served by /auth/me.
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    headers.set('X-CSRF-Token', csrfProvider());
+  }
+  const res = await fetch(apiBase() + path, { ...init, headers, credentials: 'include' });
+  if (res.status === 401) {
+    // Session missing/expired/invalid — restart the login flow via the backend.
+    if (typeof window !== 'undefined') {
+      const returnTo = window.location.href;
+      window.location.assign(`${apiBase()}/auth/login?return_to=${encodeURIComponent(returnTo)}`);
+    }
+  }
+  if (!res.ok) {
+    let msg = `${res.status} ${res.statusText}`;
+    try {
+      const body = await res.json();
+      if (body && body.error) msg = body.error;
+    } catch {
+      /* keep default */
+    }
+    throw new ApiError(res.status, msg);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+// ---------- documents ----------
+
+export interface ListDocumentsParams {
+  folderId?: number | 'unfiled';
+  tagId?: number;
+  q?: string;
+}
+
+export function listDocuments(params: ListDocumentsParams = {}): Promise<DocumentDto[]> {
+  const usp = new URLSearchParams();
+  if (params.folderId !== undefined) usp.set('folderId', String(params.folderId));
+  if (params.tagId !== undefined) usp.set('tagId', String(params.tagId));
+  if (params.q) usp.set('q', params.q);
+  const qs = usp.toString();
+  return request<DocumentDto[]>(`/api/documents${qs ? `?${qs}` : ''}`);
+}
+
+export const getDocument = (id: number): Promise<DocumentDto> =>
+  request<DocumentDto>(`/api/documents/${id}`);
+
+export function uploadDocument(
+  file: File,
+  opts: { title?: string; folderId?: number | null; tagIds?: number[] } = {}
+): Promise<DocumentDto> {
+  const fd = new FormData();
+  fd.append('file', file);
+  if (opts.title) fd.append('title', opts.title);
+  if (opts.folderId != null) fd.append('folderId', String(opts.folderId));
+  if (opts.tagIds && opts.tagIds.length) fd.append('tagIds', opts.tagIds.join(','));
+  return request<DocumentDto>('/api/documents', { method: 'POST', body: fd });
+}
+
+export function updateDocument(
+  id: number,
+  patch: { title?: string; folderId?: number | null }
+): Promise<DocumentDto> {
+  return request<DocumentDto>(`/api/documents/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(patch)
+  });
+}
+
+export const deleteDocument = (id: number): Promise<{ deleted: number }> =>
+  request(`/api/documents/${id}`, { method: 'DELETE' });
+
+export const attachTag = (docId: number, tagId: number): Promise<DocumentDto> =>
+  request<DocumentDto>(`/api/documents/${docId}/tags/${tagId}`, { method: 'POST' });
+
+export const detachTag = (docId: number, tagId: number): Promise<DocumentDto> =>
+  request<DocumentDto>(`/api/documents/${docId}/tags/${tagId}`, { method: 'DELETE' });
+
+export const listAnnotations = (docId: number): Promise<AnnotationOp[]> =>
+  request<AnnotationOp[]>(`/api/documents/${docId}/annotations`);
+
+/** Bulk upsert (REST fallback when the WebSocket is unavailable). */
+export const upsertAnnotations = (docId: number, ops: AnnotationOp[]): Promise<AnnotationOp[]> =>
+  request<AnnotationOp[]>(`/api/documents/${docId}/annotations`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(ops)
+  });
+
+export const deleteAnnotation = (docId: number, id: string): Promise<void> =>
+  request<void>(`/api/documents/${docId}/annotations/${encodeURIComponent(id)}`, {
+    method: 'DELETE'
+  });
+
+/** Direct URL of the stored PDF (for pdf.js). */
+export const fileUrl = (id: number): string => `${apiBase()}/api/files/${id}`;
+
+// ---------- folders ----------
+
+export const listFolders = (): Promise<Folder[]> => request<Folder[]>('/api/folders');
+
+export function createFolder(name: string, parentId?: number | null): Promise<Folder> {
+  return request<Folder>('/api/folders', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name, parentId: parentId ?? null })
+  });
+}
+
+export function updateFolder(
+  id: number,
+  patch: { name?: string; parentId?: number | null }
+): Promise<Folder> {
+  return request<Folder>(`/api/folders/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(patch)
+  });
+}
+
+export const deleteFolder = (id: number): Promise<{ deleted: number }> =>
+  request(`/api/folders/${id}`, { method: 'DELETE' });
+
+// ---------- tags ----------
+
+export const listTags = (): Promise<Tag[]> => request<Tag[]>('/api/tags');
+
+export function createTag(name: string, color = '#f59e0b'): Promise<Tag> {
+  return request<Tag>('/api/tags', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name, color })
+  });
+}
+
+export function updateTag(id: number, patch: { name?: string; color?: string }): Promise<Tag> {
+  return request<Tag>(`/api/tags/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(patch)
+  });
+}
+
+export const deleteTag = (id: number): Promise<{ deleted: number }> =>
+  request(`/api/tags/${id}`, { method: 'DELETE' });
