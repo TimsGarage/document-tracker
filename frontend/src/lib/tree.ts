@@ -39,6 +39,32 @@ export function buildFolderTree(folders: Folder[]): FolderNode[] {
   return roots;
 }
 
+/** Find a folder node by id, depth-first. */
+export function findFolderNode(nodes: FolderNode[], id: number): FolderNode | undefined {
+  for (const n of nodes) {
+    if (n.folder.id === id) return n;
+    const hit = findFolderNode(n.children, id);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/** Path of folders from the root down to `id` (empty when not found). */
+export function folderPath(nodes: FolderNode[], id: number): Folder[] {
+  const path: Folder[] = [];
+  const walk = (list: FolderNode[]): boolean => {
+    for (const n of list) {
+      path.push(n.folder);
+      if (n.folder.id === id) return true;
+      if (walk(n.children)) return true;
+      path.pop();
+    }
+    return false;
+  };
+  walk(nodes);
+  return path;
+}
+
 /** Count documents per folder id (helper for badges). */
 export function folderDocCounts(
   docs: { folderId: number | null }[]

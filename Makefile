@@ -6,8 +6,16 @@ FRONTEND_PORT ?= 5173
 DATA_DIR ?= ./backend/data
 
 export TAPU_DEV_MODE ?= true
+# After login on the API host the browser must land back on the frontend.
+# The login handler sanitizes return_to to a same-site path, so without this
+# the redirect stays on the API host and GET / 404s.
+export FRONTEND_URL ?= http://localhost:$(FRONTEND_PORT)
+# The frontend calls the API cross-origin with credentials: 'include'; browsers
+# reject credentialed requests when Access-Control-Allow-Origin is "*", so the
+# API must echo the exact frontend origin (same as docker-compose sets).
+export CORS_ORIGIN ?= http://localhost:$(FRONTEND_PORT)
 
-.PHONY: help dev dev-backend dev-frontend install test test-backend test-frontend check clean docker-up docker-down docker-example build-images fmt
+.PHONY: help dev dev-backend dev-frontend seed install test test-backend test-frontend check clean docker-up docker-down docker-example build-images fmt
 
 BACKEND_IMAGE ?= documentos-backend:latest
 FRONTEND_IMAGE ?= documentos-frontend:latest
@@ -22,7 +30,10 @@ dev: ## Run backend + frontend together (Ctrl-C stops both)
 	@$(MAKE) dev-backend & $(MAKE) dev-frontend; wait
 
 dev-backend: ## Run the Go backend (dev mode, sqlite in $(DATA_DIR))
-	cd backend && DATA_DIR=$(DATA_DIR) PORT=$(BACKEND_PORT) go run .
+	cd backend && DATA_DIR=$(abspath $(DATA_DIR)) PORT=$(BACKEND_PORT) go run .
+
+seed: ## Seed local dev data (folders + sample PDFs for the dev user) into $(DATA_DIR)
+	cd backend && DATA_DIR=$(abspath $(DATA_DIR)) go run ./cmd/seed
 
 dev-frontend: ## Run the SvelteKit dev server
 	cd frontend && npm run dev -- --port $(FRONTEND_PORT)

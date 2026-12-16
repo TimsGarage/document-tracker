@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFolderTree, folderDocCounts } from '../src/lib/tree';
+import { buildFolderTree, findFolderNode, folderDocCounts, folderPath } from '../src/lib/tree';
 import type { Folder } from '../src/lib/types';
 
 const f = (id: number, name: string, parentId: number | null = null): Folder => ({
@@ -76,5 +76,20 @@ describe('folderDocCounts', () => {
     expect(counts.get(1)).toBe(2);
     expect(counts.get(2)).toBe(1);
     expect(counts.get('unfiled')).toBe(1);
+  });
+});
+
+describe('findFolderNode / folderPath', () => {
+  const tree = buildFolderTree([f(1, 'root'), f(2, 'a', 1), f(3, 'b', 2), f(4, 'x', 1)]);
+
+  it('finds a nested node by id', () => {
+    expect(findFolderNode(tree, 3)?.folder.name).toBe('b');
+    expect(findFolderNode(tree, 999)).toBeUndefined();
+  });
+
+  it('returns the root-to-node path for breadcrumbs', () => {
+    expect(folderPath(tree, 3).map((x) => x.id)).toEqual([1, 2, 3]);
+    expect(folderPath(tree, 1).map((x) => x.id)).toEqual([1]);
+    expect(folderPath(tree, 999)).toEqual([]);
   });
 });

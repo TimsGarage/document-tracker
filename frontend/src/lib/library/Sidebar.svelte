@@ -35,7 +35,7 @@
       nodes={store.tree}
       selected={store.selFolder}
       counts={store.counts}
-      onselect={(id) => { store.selFolder = id; }}
+      onselect={(id) => { if (id !== 'unfiled') store.openFolder(id); else { store.selFolder = id; store.selTag = null; } }}
       onaddchild={(pid) => store.openFolderModal(pid)}
       ondelete={(id) => store.removeFolder(id)}
     />

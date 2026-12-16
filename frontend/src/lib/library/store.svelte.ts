@@ -1,5 +1,6 @@
 import * as api from '$lib/api';
-import { buildFolderTree, folderDocCounts } from '$lib/tree';
+import { buildFolderTree, findFolderNode, folderDocCounts, folderPath } from '$lib/tree';
+import type { FolderNode } from '$lib/tree';
 import type { DocumentDto, Folder, Tag } from '$lib/types';
 
 /** Library page state + data operations. */
@@ -31,6 +32,31 @@ export class LibraryStore {
   tree = $derived(buildFolderTree(this.folders));
   counts = $derived(folderDocCounts(this.allDocs));
 
+  /**
+   * Browse mode: the main grid shows folder cards for the current level plus
+   * the documents directly inside it, instead of one flat list. Active when
+   * no tag is selected and there is no search query ("unfiled" is docs-only).
+   */
+  browseMode = $derived(this.selTag === null && this.q.trim() === '' && this.selFolder !== 'unfiled');
+
+  /** Folder cards for the current browse level (roots, or children of selFolder). */
+  childFolders = $derived.by<FolderNode[]>(() => {
+    if (!this.browseMode || this.selFolder === 'unfiled') return [];
+    if (this.selFolder === null) return this.tree;
+    return findFolderNode(this.tree, this.selFolder)?.children ?? [];
+  });
+
+  /** Breadcrumb path from the root down to selFolder (empty at the root). */
+  breadcrumb = $derived(
+    typeof this.selFolder === 'number' ? folderPath(this.tree, this.selFolder) : []
+  );
+
+  /** Navigate to a folder in the main grid (null = root "All documents"). */
+  openFolder(id: number | null): void {
+    this.selFolder = id;
+    this.selTag = null;
+  }
+
   async refreshMeta(): Promise<void> {
     [this.folders, this.tags, this.allDocs] = await Promise.all([
       api.listFolders(),
@@ -41,11 +67,16 @@ export class LibraryStore {
 
   async refreshDocs(): Promise<void> {
     try {
-      this.docs = await api.listDocuments({
-        folderId: this.selFolder ?? undefined,
-        tagId: this.selTag ?? undefined,
-        q: this.q.trim() || undefined
-      });
+      const params: api.ListDocumentsParams = {};
+      const q = this.q.trim();
+      if (this.selTag != null) params.tagId = this.selTag;
+      if (q) params.q = q;
+      // In browse mode the grid shows one level: unfiled docs at the root,
+      // direct members when inside a folder. Search/tag results stay flat.
+      if (params.tagId === undefined && !params.q) {
+        params.folderId = this.selFolder === null ? 'unfiled' : this.selFolder;
+      }
+      this.docs = await api.listDocuments(params);
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
     }

@@ -4,6 +4,7 @@
   import Button from '$lib/components/Button.svelte';
   import Sidebar from '$lib/library/Sidebar.svelte';
   import DocCard from '$lib/library/DocCard.svelte';
+  import FolderCard from '$lib/library/FolderCard.svelte';
   import FolderModal from '$lib/library/FolderModal.svelte';
   import TagModal from '$lib/library/TagModal.svelte';
   import EditDocModal from '$lib/library/EditDocModal.svelte';
@@ -54,6 +55,20 @@
     </header>
     {#if store.error}<div class="error-banner">{store.error}</div>{/if}
 
+    {#if store.browseMode && store.selFolder !== null}
+      <nav class="crumbs">
+        <button class="crumb" onclick={() => store.openFolder(null)}>All documents</button>
+        {#each store.breadcrumb as f (f.id)}
+          <span class="sep">/</span>
+          {#if f.id === store.selFolder}
+            <span class="cur">{f.name}</span>
+          {:else}
+            <button class="crumb" onclick={() => store.openFolder(f.id)}>{f.name}</button>
+          {/if}
+        {/each}
+      </nav>
+    {/if}
+
     <div
       class="doc-area"
       class:drag={store.dragOver}
@@ -61,10 +76,13 @@
       ondragleave={() => (store.dragOver = false)}
       ondrop={(e) => { e.preventDefault(); store.dragOver = false; store.onUpload(e.dataTransfer?.files ?? null); }}
     >
-      {#if store.docs.length === 0}
-        <p class="empty">No documents here yet — upload a PDF or drop one onto this area.</p>
+      {#if store.childFolders.length === 0 && store.docs.length === 0}
+        <p class="empty">Nothing here yet — upload a PDF, drop one onto this area, or create a folder.</p>
       {:else}
         <div class="doc-grid">
+          {#each store.childFolders as node (node.folder.id)}
+            <FolderCard {store} {node} />
+          {/each}
           {#each store.docs as doc (doc.id)}
             <DocCard {store} {doc} />
           {/each}
@@ -115,6 +133,35 @@
 
   .main-header input[type='search']:focus {
     border-color: var(--accent);
+  }
+
+  .crumbs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 20px 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .crumbs .crumb {
+    color: var(--muted);
+    padding: 2px 4px;
+    border-radius: 6px;
+  }
+
+  .crumbs .crumb:hover {
+    color: var(--text);
+    background: var(--panel-2);
+  }
+
+  .crumbs .cur {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .crumbs .sep {
+    opacity: 0.5;
   }
 
   .doc-area {

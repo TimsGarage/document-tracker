@@ -1,0 +1,161 @@
+// Command seed populates the local dev database with sample folders and
+// generated PDFs owned by the fixed dev-mode user, so `make dev` has
+// something to show immediately. It is idempotent: existing rows (matched
+// by owner+name / owner+title) are left untouched.
+//
+// Run from the repo root via `make seed`. All data lands under DATA_DIR
+// (backend/data), which is gitignored.
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+
+	"documentos/backend/internal/config"
+	"documentos/backend/internal/models"
+	"documentos/backend/internal/store"
+
+	"github.com/google/uuid"
+)
+
+// devUserSub is the fixed subject the Tapu SDK assigns to any token in dev
+// mode (TAPU_ISSUER_URL unset), so seeded rows are visible to `make dev`.
+const devUserSub = "00000000-0000-0000-0000-000000000001"
+
+// folders maps a slash-separated path to nothing; parents are created first.
+var seedFolders = []string{
+	"Work",
+	"Work/Invoices",
+	"Personal",
+	"Reading list",
+}
+
+// docs maps a folder path ("" = unfiled) to document titles.
+var seedDocs = map[string][]string{
+	"":              {"Random Scan"},
+	"Work":          {"Quarterly Report"},
+	"Work/Invoices": {"Invoice 001", "Invoice 002"},
+	"Personal":      {"Rent Agreement"},
+	"Reading list":  {"Research Notes"},
+}
+
+func main() {
+	cfg := config.Load()
+	st, err := store.Open(cfg)
+	if err != nil {
+		log.Fatalf("open store: %v", err)
+	}
+	db := st.DB
+
+	folderIDs := map[string]*uint64{"": nil}
+	for _, path := range seedFolders {
+		name := path[strings.LastIndex(path, "/")+1:]
+		var parentID *uint64
+		if i := strings.LastIndex(path, "/"); i >= 0 {
+			parentID = folderIDs[path[:i]]
+		}
+		var f models.Folder
+		q := db.Where("owner_id = ? AND name = ?", devUserSub, name)
+		if parentID == nil {
+			q = q.Where("parent_id IS NULL")
+		} else {
+			q = q.Where("parent_id = ?", *parentID)
+		}
+		err := q.First(&f).Error
+		if err != nil {
+			f = models.Folder{Name: name, ParentID: parentID, OwnerID: devUserSub}
+			if err := db.Create(&f).Error; err != nil {
+				log.Fatalf("create folder %s: %v", path, err)
+			}
+			log.Printf("created folder %s", path)
+		} else {
+			log.Printf("folder %s already exists", path)
+		}
+		id := f.ID
+		folderIDs[path] = &id
+	}
+
+	for folderPath, titles := range seedDocs {
+		for _, title := range titles {
+			var count int64
+			db.Model(&models.Document{}).
+				Where("owner_id = ? AND title = ?", devUserSub, title).
+				Count(&count)
+			if count > 0 {
+				log.Printf("document %q already exists, skipping", title)
+				continue
+			}
+			pdf := makePDF(title, "Sample document seeded for local development.")
+			stored := uuid.NewString() + ".pdf"
+			if err := os.WriteFile(st.PDFPath(stored), pdf, 0o644); err != nil {
+				log.Fatalf("write pdf: %v", err)
+			}
+			doc := models.Document{
+				Title:    title,
+				FileName: stored,
+				Size:     int64(len(pdf)),
+				FolderID: folderIDs[folderPath],
+				OwnerID:  devUserSub,
+			}
+			if err := db.Create(&doc).Error; err != nil {
+				log.Fatalf("create document %q: %v", title, err)
+			}
+			log.Printf("seeded %q (%d bytes) in %q", title, len(pdf), folderPathOrUnfiled(folderPath))
+		}
+	}
+	fmt.Println("seed done")
+}
+
+func folderPathOrUnfiled(path string) string {
+	if path == "" {
+		return "unfiled"
+	}
+	return path
+}
+
+// makePDF builds a minimal valid single-page PDF (Helvetica) with the given
+// text lines. Enough for pdf.js to render in the editor.
+func makePDF(lines ...string) []byte {
+	var content bytes.Buffer
+	content.WriteString("BT /F1 20 Tf 72 720 Td ")
+	content.WriteString("(" + esc(lines[0]) + ") Tj /F1 12 Tf")
+	for _, ln := range lines[1:] {
+		content.WriteString(fmt.Sprintf(" 0 -24 Td (%s) Tj", esc(ln)))
+	}
+	content.WriteString(" ET")
+
+	var b bytes.Buffer
+	offsets := make([]int, 6) // objects 1..5
+	obj := func(n int, body string) {
+		offsets[n] = b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", n, body)
+	}
+	b.WriteString("%PDF-1.4\n")
+	obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+	obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+	obj(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+	offsets[5] = b.Len()
+	fmt.Fprintf(&b, "5 0 obj\n<< /Length %d >>\nstream\n", content.Len())
+	b.Write(content.Bytes())
+	b.WriteString("\nendstream\nendobj\n")
+
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 6\n0000000000 65535 f \n")
+	for i := 1; i <= 5; i++ {
+		fmt.Fprintf(&b, "%010d 00000 n \n", offsets[i])
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", xref)
+	return b.Bytes()
+}
+
+// esc escapes a string for a PDF literal string.
+func esc(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `(`, `\(`)
+	s = strings.ReplaceAll(s, `)`, `\)`)
+	return s
+}
