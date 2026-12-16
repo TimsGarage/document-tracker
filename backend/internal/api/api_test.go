@@ -556,6 +556,59 @@ func TestAnonymousRejected(t *testing.T) {
 	}
 }
 
+func TestDocumentPosition(t *testing.T) {
+	_, r := setup(t) // alice (dev sub 0000...0001)
+	doc := uploadPDF(t, r, map[string]string{"title": "pos-doc"})
+	path := "/api/documents/" + itoa(doc.ID) + "/position"
+
+	// never saved -> 404
+	rec := do(t, r, http.MethodGet, path, nil, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 before any save, got %d", rec.Code)
+	}
+
+	// save initial position
+	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 1200, "scrollLeft": 40, "zoom": 2.5}, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
+	}
+	got := decode[models.DocumentPosition](t, rec)
+	if got.ScrollTop != 1200 || got.ScrollLeft != 40 || got.Zoom != 2.5 || got.DocID != doc.ID {
+		t.Fatalf("bad saved position: %+v", got)
+	}
+
+	// upsert overwrites
+	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 5000, "scrollLeft": 0, "zoom": 1}, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upsert: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = do(t, r, http.MethodGet, path, nil, "")
+	got = decode[models.DocumentPosition](t, rec)
+	if got.ScrollTop != 5000 || got.Zoom != 1 {
+		t.Fatalf("upsert did not overwrite: %+v", got)
+	}
+
+	// invalid values are sanitized, not rejected
+	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": -5, "scrollLeft": -1, "zoom": 999}, "application/json")
+	got = decode[models.DocumentPosition](t, rec)
+	if got.ScrollTop != 0 || got.ScrollLeft != 0 || got.Zoom != 1 {
+		t.Fatalf("expected sanitized position, got %+v", got)
+	}
+
+	// unknown document -> 404 (no position endpoints leak existence)
+	rec = do(t, r, http.MethodPut, "/api/documents/99999/position", map[string]any{"scrollTop": 1, "zoom": 1}, "application/json")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown doc, got %d", rec.Code)
+	}
+
+	// another user cannot read alice's position
+	_, bobH := serverWithClaims(t, testCfg, testStore, "bob", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+	rec = do(t, bobH, http.MethodGet, path, nil, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("bob should get 404 for alice's position, got %d", rec.Code)
+	}
+}
+
 func TestOwnerIsolation(t *testing.T) {
 	_, r := setup(t) // alice (dev sub 0000...0001)
 	doc := uploadPDF(t, r, map[string]string{"title": "alice-doc"})

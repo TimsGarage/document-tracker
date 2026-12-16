@@ -57,6 +57,9 @@ export interface EditorInternal {
   lastClickPos: PdfPoint | null;
   lastStrokeSent: number;
   zoomTimer: ReturnType<typeof setTimeout> | undefined;
+  viewSaveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** deepest scrollTop seen this session (for the saved reading position) */
+  maxScrollTop: number;
   scrollRaf: boolean;
   /** eraser is only active while a pointer button is held down */
   erasing: boolean;

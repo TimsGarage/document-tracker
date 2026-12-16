@@ -1,4 +1,5 @@
 import { anchorContentPoint, clampZoom, scrollForAnchor } from '$lib/gestures';
+import * as api from '$lib/api';
 import type { EditorStore } from './store.svelte';
 
 // ---------- zoom ----------
@@ -43,6 +44,9 @@ export function onScroll(store: EditorStore): void {
       else break;
     }
     store.currentPage = cur;
+    // remember the deepest scroll reached this session for cross-device restore
+    int.maxScrollTop = Math.max(int.maxScrollTop, el.scrollTop);
+    schedulePersistView(store);
   });
 }
 
@@ -106,4 +110,84 @@ export function persistToolbarPos(store: EditorStore): void {
   } catch {
     /* private mode */
   }
+}
+
+// ---------- per-document reading position, persisted server-side ----------
+// Stored per user+document on the backend, so the position transfers across
+// devices: save the deepest scroll reached in a session, apply it on open.
+// Positions are never broadcast over the WS, so two devices in a live session
+// can scroll independently.
+
+export interface SavedView {
+  scrollTop: number;
+  scrollLeft: number;
+  zoom: number;
+}
+
+/**
+ * Build the position payload to save: the deepest scroll offset reached so
+ * far in this session (never scrolls "backwards" within a session).
+ */
+export function positionPayload(
+  el: { scrollTop: number; scrollLeft: number },
+  zoom: number,
+  maxTop: number
+): SavedView {
+  return {
+    scrollTop: Math.max(maxTop, el.scrollTop),
+    scrollLeft: Math.max(0, el.scrollLeft),
+    zoom: clampZoom(zoom)
+  };
+}
+
+/** Fetch the saved position for this document (null when never saved). */
+export async function loadViewState(store: EditorStore): Promise<SavedView | null> {
+  try {
+    const p = await api.getDocPosition(store.docId);
+    if (!p || !(p.zoom > 0)) return null;
+    return {
+      scrollTop: Math.max(0, p.scrollTop),
+      scrollLeft: Math.max(0, p.scrollLeft),
+      zoom: clampZoom(p.zoom)
+    };
+  } catch {
+    return null; // 404 when never saved, or network error: start at the top
+  }
+}
+
+/** Save the current (deepest) position to the server. Fire-and-forget. */
+export function persistViewState(store: EditorStore, keepalive = false): void {
+  const el = store.scrollEl;
+  if (!el) return;
+  const pos = positionPayload(el, store.zoom, store.int.maxScrollTop);
+  void api.saveDocPosition(store.docId, pos, keepalive).catch(() => {});
+}
+
+/**
+ * Idle-based persist: called on scroll/zoom, but only writes to the server
+ * once the view has rested at the same position for a few seconds. During a
+ * live session this keeps the stored position close to the deepest device's
+ * current position, so a device joining later resumes near it — without
+ * spamming the server on every scroll frame.
+ */
+export const VIEW_SAVE_IDLE_MS = 3000;
+
+export function schedulePersistView(store: EditorStore): void {
+  clearTimeout(store.int.viewSaveTimer);
+  store.int.viewSaveTimer = setTimeout(() => persistViewState(store), VIEW_SAVE_IDLE_MS);
+}
+
+/**
+ * Restore the saved scroll offset. Call after loadDocument: page elements have
+ * explicit pixel sizes, so once `pages` is set the layout height is final and
+ * the offset applies; the double rAF waits for the bind:this element.
+ */
+export function applyViewState(store: EditorStore, saved: SavedView): void {
+  const apply = () => {
+    const el = store.scrollEl;
+    if (!el) return;
+    el.scrollTop = saved.scrollTop;
+    el.scrollLeft = saved.scrollLeft;
+  };
+  requestAnimationFrame(() => requestAnimationFrame(apply));
 }

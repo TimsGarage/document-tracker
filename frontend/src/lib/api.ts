@@ -90,6 +90,32 @@ export function listDocuments(params: ListDocumentsParams = {}): Promise<Documen
 export const getDocument = (id: number): Promise<DocumentDto> =>
   request<DocumentDto>(`/api/documents/${id}`);
 
+// ---------- reading position (cross-device scroll state) ----------
+
+export interface DocPosition {
+  docId: number;
+  scrollTop: number;
+  scrollLeft: number;
+  zoom: number;
+  updatedAt: string;
+}
+
+export const getDocPosition = (id: number): Promise<DocPosition> =>
+  request<DocPosition>(`/api/documents/${id}/position`);
+
+export function saveDocPosition(
+  id: number,
+  pos: { scrollTop: number; scrollLeft: number; zoom: number },
+  keepalive = false
+): Promise<DocPosition> {
+  return request<DocPosition>(`/api/documents/${id}/position`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(pos),
+    keepalive
+  });
+}
+
 export function uploadDocument(
   file: File,
   opts: { title?: string; folderId?: number | null; tagIds?: number[] } = {}

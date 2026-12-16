@@ -71,6 +71,8 @@ export class EditorStore {
 		lastClickPos: null,
 		lastStrokeSent: 0,
 		zoomTimer: undefined,
+		viewSaveTimer: undefined,
+		maxScrollTop: 0,
 		scrollRaf: false,
 		erasing: false
 	};

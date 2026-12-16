@@ -3,7 +3,15 @@
   import { page } from '$app/stores';
   import { EditorStore } from '$lib/editor/store.svelte';
   import { loadDocument, rerender, connectSync, disconnectSync } from '$lib/editor/document';
-  import { onScroll, loadToolbarPos, persistToolbarPos } from '$lib/editor/view';
+  import {
+    onScroll,
+    loadToolbarPos,
+    persistToolbarPos,
+    loadViewState,
+    applyViewState,
+    persistViewState,
+    schedulePersistView
+  } from '$lib/editor/view';
   import { undo, deleteSelected } from '$lib/editor/ops';
   import { canvasContentStyle } from '$lib/gestures';
   import { isDrawTool } from '$lib/editor/types';
@@ -18,6 +26,7 @@
     void store.zoom;
     clearTimeout(store.int.zoomTimer);
     store.int.zoomTimer = setTimeout(() => rerender(store), 200);
+    schedulePersistView(store);
   });
 
   $effect(() => {
@@ -59,11 +68,18 @@
 
   onMount(async () => {
     loadToolbarPos(store);
+    // restore the saved zoom before rendering so pages build at that zoom
+    const savedView = await loadViewState(store);
+    if (savedView) store.zoom = savedView.zoom;
     try {
       await loadDocument(store);
     } catch (e) {
       store.error = e instanceof Error ? e.message : String(e);
       return;
+    }
+    if (savedView) {
+      store.int.maxScrollTop = savedView.scrollTop;
+      applyViewState(store, savedView);
     }
     connectSync(store);
     window.addEventListener('keydown', onKey);
@@ -72,6 +88,8 @@
   onDestroy(() => {
     disconnectSync(store);
     clearTimeout(store.int.zoomTimer);
+    clearTimeout(store.int.viewSaveTimer);
+    persistViewState(store, true); // keepalive: survives page unload/navigation
     window.removeEventListener('keydown', onKey);
   });
 </script>

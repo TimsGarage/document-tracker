@@ -41,6 +41,20 @@ type Document struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
+// DocumentPosition is a user's saved reading position in a document (scroll
+// offsets + zoom), so reopening a document — possibly on another device —
+// resumes where the user left off. One row per (owner, document). Positions are
+// only written on save (never broadcast), so two devices viewing the same
+// document live can each scroll independently.
+type DocumentPosition struct {
+	OwnerID    string    `gorm:"size:64;primaryKey" json:"-"`
+	DocID      uint64    `gorm:"primaryKey" json:"docId"`
+	ScrollTop  float64   `json:"scrollTop"`
+	ScrollLeft float64   `json:"scrollLeft"`
+	Zoom       float64   `json:"zoom"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+}
+
 // Annotation kinds stored in Annotation.Kind.
 const (
 	KindStroke    = "stroke"

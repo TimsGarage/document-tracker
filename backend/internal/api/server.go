@@ -92,6 +92,8 @@ func NewServerWithAuth(cfg *config.Config, st *store.Store, mw *tapugin.Middlewa
 	docs.GET("/:id", s.GetDocument)
 	docs.PATCH("/:id", s.UpdateDocument)
 	docs.DELETE("/:id", s.DeleteDocument)
+	docs.GET("/:id/position", s.GetPosition)
+	docs.PUT("/:id/position", s.SavePosition)
 	docs.GET("/:id/annotations", s.ListAnnotations)
 	docs.PUT("/:id/annotations", s.UpsertAnnotations)
 	docs.DELETE("/:id/annotations/:annotationId", s.DeleteAnnotation)
