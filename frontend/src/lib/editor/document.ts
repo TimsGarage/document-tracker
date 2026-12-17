@@ -7,8 +7,12 @@ import { measurePageGap } from './view';
 
 /** Load document meta + PDF and build the initial page views. */
 export async function loadDocument(store: EditorStore): Promise<void> {
-  store.doc = await api.getDocument(store.docId);
-  store.pdf = await PdfDoc.load(api.fileUrl(store.docId));
+  // a hung fetch would leave the loader spinning forever — fail after 15s
+  const timeout = new Promise<never>((_, reject) =>
+    setTimeout(() => reject(new Error('document load timed out')), 15000)
+  );
+  store.doc = await Promise.race([api.getDocument(store.docId), timeout]);
+  store.pdf = await Promise.race([PdfDoc.load(api.fileUrl(store.docId)), timeout]);
   await rerender(store);
 }
 

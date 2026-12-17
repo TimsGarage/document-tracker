@@ -35,16 +35,17 @@
     if (!el || store.tool === 'select' || store.tool === 'eraser' || store.zoom !== store.renderedZoom) {
       return ops;
     }
-    // cap rendered ops per page so a note-heavy page can't create 10k SVG nodes
-    if (ops.length > 2000) ops = ops.slice(0, 2000);
     const top = store.topOf(pv.num);
     const s = store.cssScale;
     const lo = el.scrollTop / s - top - 40;
     const hi = (el.scrollTop + el.clientHeight) / s - top + 40;
-    return ops.filter((op) => {
+    const culled = ops.filter((op) => {
       const [, minY, , maxY] = opScreenBBox(pv, op);
       return maxY >= lo && minY <= hi;
     });
+    // cap rendered ops per page (after culling) so note-heavy pages can't
+    // create 10k SVG nodes; keep the most recent ops when over the cap
+    return culled.length > 2000 ? culled.slice(-2000) : culled;
   });
   // the overlay spans the margin note strips too, so strokes with x outside
   // the page rect render (and can be drawn) there; toPdf() maps them back

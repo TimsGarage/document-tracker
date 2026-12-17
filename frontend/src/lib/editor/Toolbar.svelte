@@ -16,6 +16,16 @@
 	let showSettings = $state(false);
 	let previewCanvas: HTMLCanvasElement;
 
+	// close the settings popover on any outside click
+	$effect(() => {
+		if (!showSettings) return;
+		const close = (e: PointerEvent) => {
+			if (!(e.target as HTMLElement).closest('.tb-anchor')) showSettings = false;
+		};
+		window.addEventListener('pointerdown', close);
+		return () => window.removeEventListener('pointerdown', close);
+	});
+
 	// persist any pen-pref change (debounced inside scheduleSavePrefs)
 	$effect(() => {
 		void prefs.pen.width;
