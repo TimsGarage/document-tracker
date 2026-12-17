@@ -35,7 +35,60 @@
     if (!store.showEditModal) store.editingDoc = null;
   });
 
-  onMount(() => void store.refreshAll());
+  // ---------- browser-history integration ----------
+  // The library state (folder/tag/search) is mirrored into the URL query
+  // string, so the browser back/forward buttons navigate folders and filters.
+  let restoring = false;
+
+  function stateToUrl(): string {
+    const usp = new URLSearchParams();
+    if (store.selFolder !== null) usp.set('folder', String(store.selFolder));
+    if (store.selTag !== null) usp.set('tag', String(store.selTag));
+    if (store.q.trim()) usp.set('q', store.q.trim());
+    const qs = usp.toString();
+    return qs ? `/?${qs}` : '/';
+  }
+
+  function urlToState(): void {
+    const usp = new URL(window.location.href).searchParams;
+    const f = usp.get('folder');
+    store.selFolder = f === null ? null : f === 'unfiled' ? 'unfiled' : Number(f) || null;
+    const t = usp.get('tag');
+    store.selTag = t === null ? null : Number(t) || null;
+    store.q = usp.get('q') ?? '';
+  }
+
+  // user-driven state changes -> history entry. Folder/tag jumps push (back
+  // button steps out of the folder); search text replaces (no per-keystroke
+  // history spam).
+  let prevNav = { folder: null as number | 'unfiled' | null, tag: null as number | null };
+  $effect(() => {
+    const f = store.selFolder;
+    const t = store.selTag;
+    void store.q;
+    if (restoring) {
+      prevNav = { folder: f, tag: t };
+      return;
+    }
+    const url = stateToUrl();
+    if (url === window.location.pathname + window.location.search) return;
+    const navChanged = f !== prevNav.folder || t !== prevNav.tag;
+    history[navChanged ? 'pushState' : 'replaceState'](null, '', url);
+    prevNav = { folder: f, tag: t };
+  });
+
+  onMount(() => {
+    urlToState(); // deep link / refresh with ?folder=&tag=&q=
+    window.addEventListener('popstate', onPop);
+    void store.refreshAll();
+    return () => window.removeEventListener('popstate', onPop);
+  });
+
+  function onPop(): void {
+    restoring = true;
+    urlToState();
+    restoring = false;
+  }
 </script>
 
 <div class="library">
