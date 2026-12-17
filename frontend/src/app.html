@@ -11,6 +11,25 @@
     />
     <script src="/config.js"></script>
     <title>Documentos</title>
+    <!-- home-screen / standalone (iPad "Add to Home Screen") -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Documentos" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="theme-color" content="#6366f1" />
+    <!-- dark launch background so the standalone splash is not white -->
+    <style>
+      html,
+      body {
+        background: #0f1115;
+      }
+    </style>
     %sveltekit.head%
   </head>
   <body>

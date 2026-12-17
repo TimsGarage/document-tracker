@@ -25,9 +25,15 @@
 
 {#if auth.loading || !auth.authenticated}
   <div class="gate">
-    {#if auth.error}<p class="error">{auth.error}</p>{/if}
-    <p>Redirecting to sign-in…</p>
-    <button onclick={() => auth.login(page.url.href)}>Sign in</button>
+    <img src="/apple-touch-icon.png" alt="" class="logo" width="72" height="72" />
+    <h1>Documentos</h1>
+    {#if auth.loading}
+      <span class="spinner" aria-label="loading"></span>
+    {:else}
+      {#if auth.error}<p class="error">{auth.error}</p>{/if}
+      <p>Redirecting to sign-in…</p>
+      <button onclick={() => auth.login(page.url.href)}>Sign in</button>
+    {/if}
   </div>
 {:else}
   {@render children()}
@@ -42,6 +48,26 @@
     margin-top: 20vh;
     color: var(--text);
     font: inherit;
+  }
+  .gate .logo {
+    border-radius: 22%;
+  }
+  .gate h1 {
+    font-size: 20px;
+    margin: 0;
+  }
+  .spinner {
+    width: 22px;
+    height: 22px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
   .error {
     color: #ef4444;
