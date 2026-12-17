@@ -8,7 +8,7 @@ services:
       DB_DRIVER: sqlite            # or "postgres" + DATABASE_URL
       # Must be the exact browser origin of the frontend (credentials are
       # sent with every request, so "*" is rejected by browsers).
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       # Tapu IAM (empty issuer => SDK dev mode, local only)
       TAPU_ISSUER_URL: ${TAPU_ISSUER_URL:-}
       TAPU_AUDIENCE: ${TAPU_AUDIENCE:-documentos-api}
