@@ -51,8 +51,13 @@ func (c *Client) writePump() {
 // Send queues an envelope for delivery (never blocks the caller).
 func (c *Client) Send(env Envelope) {
 	data, err := json.Marshal(env)
-	if err != nil || len(data) > MaxEnvelopeBytes {
-		return // drop oversized envelopes instead of stalling the room
+	if err != nil {
+		return
+	}
+	if len(data) > MaxEnvelopeBytes {
+		// never silently drop: an oversized snapshot would leave the client
+		// without any ops — send an error envelope so it can fall back to REST
+		data, _ = json.Marshal(Envelope{Type: "error", Error: "envelope exceeds 256 KiB limit"})
 	}
 	select {
 	case c.send <- data:
