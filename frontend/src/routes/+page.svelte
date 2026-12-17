@@ -57,7 +57,7 @@
 
     {#if store.browseMode && store.selFolder !== null}
       <nav class="crumbs">
-        <button class="crumb" onclick={() => store.openFolder(null)}>All documents</button>
+        <button class="crumb" onclick={() => store.openFolder(null)}>Home</button>
         {#each store.breadcrumb as f (f.id)}
           <span class="sep">/</span>
           {#if f.id === store.selFolder}

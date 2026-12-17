@@ -31,6 +31,18 @@ body {
   height: 100%;
 }
 
+/* iOS standalone (home-screen) mode: content would slide under the status bar.
+   !important: component-scoped padding rules would otherwise win specificity. */
+@supports (padding: env(safe-area-inset-top)) {
+  :global(.main-header),
+  :global(.app-header) {
+    padding-top: calc(14px + env(safe-area-inset-top)) !important;
+  }
+  :global(.sidebar) {
+    padding-top: calc(16px + env(safe-area-inset-top)) !important;
+  }
+}
+
 button {
   font: inherit;
   color: inherit;

@@ -15,7 +15,7 @@
     class:active={store.selFolder === null && store.selTag === null}
     onclick={() => { store.selFolder = null; store.selTag = null; }}
   >
-    <Icon name="library_books" size={19} /> All documents
+    <Icon name="library_books" size={19} /> Home
   </button>
   <button
     class="nav-item"
