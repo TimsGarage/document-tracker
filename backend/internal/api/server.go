@@ -93,7 +93,7 @@ func NewServerWithAuth(cfg *config.Config, st *store.Store, mw *tapugin.Middlewa
 	docs.PATCH("/:id", s.UpdateDocument)
 	docs.DELETE("/:id", s.DeleteDocument)
 	docs.GET("/:id/position", s.GetPosition)
-	docs.PUT("/:id/position", s.SavePosition)
+	docs.PUT("/:id/position", limitPut(), s.SavePosition)
 	docs.GET("/:id/annotations", s.ListAnnotations)
 	docs.PUT("/:id/annotations", s.UpsertAnnotations)
 	docs.DELETE("/:id/annotations/:annotationId", s.DeleteAnnotation)
@@ -103,7 +103,7 @@ func NewServerWithAuth(cfg *config.Config, st *store.Store, mw *tapugin.Middlewa
 	authed.GET("/files/:id", s.ServeFile)
 
 	authed.GET("/preferences", s.GetPreferences)
-	authed.PUT("/preferences", s.SavePreferences)
+	authed.PUT("/preferences", limitPut(), s.SavePreferences)
 
 	folders := authed.Group("/folders")
 	folders.GET("", s.ListFolders)
@@ -197,6 +197,11 @@ func (s *Server) HandleWS(c *gin.Context) {
 	for {
 		var msg wsIn
 		if err := conn.ReadJSON(&msg); err != nil {
+			// tell the client why before dropping (e.g. message too large),
+			// otherwise it reconnects and resends into the same limit forever
+			if websocket.IsCloseError(err, websocket.CloseMessageTooBig) {
+				client.Send(sync.Envelope{Type: "error", Error: "message exceeds 256 KiB limit"})
+			}
 			return // client disconnected
 		}
 		switch msg.Type {
