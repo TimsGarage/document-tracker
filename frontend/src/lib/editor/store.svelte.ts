@@ -32,6 +32,16 @@ export class EditorStore {
 
 	// annotations / sync
 	ops = $state<OpMap>(new Map());
+	/** ops grouped by page, rebuilt once per ops change (not per page render) */
+	opsByPage = $derived.by(() => {
+		const m = new Map<number, typeof this.ops extends Map<string, infer V> ? V[] : never>();
+		for (const op of this.ops.values()) {
+			const list = m.get(op.page);
+			if (list) list.push(op);
+			else m.set(op.page, [op]);
+		}
+		return m;
+	});
 	presence = $state(1);
 	status = $state<SyncStatus>("connecting");
 	selected = $state<string | null>(null);
@@ -47,6 +57,36 @@ export class EditorStore {
 	// page tracking
 	currentPage = $state(1);
 	pageInput = $state(1);
+
+	/** cumulative top offset of each page (pages stack flush, no gap) — lets
+	 *  scroll/page math work without every page being mounted in the DOM */
+	pageTops = $derived.by(() => {
+		const tops: number[] = [];
+		let acc = 0;
+		for (const pv of this.pages) {
+			tops.push(acc);
+			acc += pv.height;
+		}
+		return tops;
+	});
+
+	/** pages near the current one — only these are mounted (huge PDFs) */
+	visiblePages = $derived(
+		this.pages.filter((pv) => Math.abs(pv.num - this.currentPage) <= 3)
+	);
+
+	/** spacer heights above/below the mounted window so total scroll height
+	 *  stays correct with only visiblePages in the DOM */
+	visibleWindow = $derived.by(() => {
+		const vis = this.visiblePages;
+		if (!vis.length || !this.pages.length) return { topPad: 0, bottomPad: 0 };
+		const first = vis[0].num;
+		const last = vis[vis.length - 1].num;
+		const lastPv = this.pages[this.pages.length - 1];
+		const total = this.pageTops[this.pages.length - 1] + lastPv.height;
+		const bottom = this.pageTops[last - 1] + vis[vis.length - 1].height;
+		return { topPad: this.pageTops[first - 1], bottomPad: total - bottom };
+	});
 
 	// margin notes: per page, which side strips are open ('left'/'right'/'both')
 	noteSides = $state<Record<number, 'left' | 'right' | 'both'>>({});

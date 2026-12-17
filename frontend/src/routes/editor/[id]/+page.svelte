@@ -105,9 +105,11 @@
     onscroll={() => onScroll(store)}
   >
     <div class="canvas-content" style={canvasContentStyle(store.zoom, store.renderedZoom)}>
-      {#each store.pages as pv (pv.num)}
+      {#if store.visibleWindow.topPad > 0}<div style:height="{store.visibleWindow.topPad}px"></div>{/if}
+      {#each store.visiblePages as pv (pv.num)}
         <PageCanvas {store} {pv} />
       {/each}
+      {#if store.visibleWindow.bottomPad > 0}<div style:height="{store.visibleWindow.bottomPad}px"></div>{/if}
     </div>
   </div>
 

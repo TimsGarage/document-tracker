@@ -37,10 +37,12 @@ export function onScroll(store: EditorStore): void {
     const el = store.scrollEl;
     if (!el) return;
     const top = el.scrollTop + 100;
+    // DOM-free page tracking: pageTops are prefix sums of page heights, so this
+    // works even though only pages near the viewport are mounted
     let cur = 1;
-    const nums = Object.keys(int.pageEls).map(Number).sort((a, b) => a - b);
-    for (const n of nums) {
-      if (int.pageEls[n].offsetTop <= top) cur = n;
+    const tops = store.pageTops;
+    for (let i = 0; i < tops.length; i++) {
+      if (tops[i] <= top) cur = i + 1;
       else break;
     }
     store.currentPage = cur;
@@ -55,8 +57,10 @@ export function gotoPage(store: EditorStore): void {
   const n = Math.min(Math.max(1, Math.round(Number(store.pageInput)) || 1), total);
   store.pageInput = n;
   store.currentPage = n;
-  const el = store.int.pageEls[n];
-  if (el && store.scrollEl) store.scrollEl.scrollTo({ top: el.offsetTop - 24, behavior: 'smooth' });
+  const top = store.pageTops[n - 1];
+  if (top !== undefined && store.scrollEl) {
+    store.scrollEl.scrollTo({ top: top - 24, behavior: 'smooth' });
+  }
 }
 
 // ---------- floating toolbar position (draggable, persisted) ----------

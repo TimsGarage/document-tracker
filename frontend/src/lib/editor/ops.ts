@@ -6,9 +6,9 @@ import { hitTestOp } from './hitTest';
 import type { AnnotationOp, HighlightData, StrokeData, TextData } from '$lib/types';
 import type { EditorStore } from './store.svelte';
 
-/** All annotations of one page. */
+/** All annotations of one page (indexed lookup via store.opsByPage). */
 export const pageOps = (store: EditorStore, n: number): AnnotationOp[] =>
-  [...store.ops.values()].filter((o) => o.page === n);
+  store.opsByPage.get(n) ?? [];
 
 /** Send the in-progress stroke; returns the full op (used for undo history). */
 export function sendStroke(store: EditorStore): AnnotationOp | null {

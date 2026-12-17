@@ -1,8 +1,8 @@
-import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { textItemToPdfRect, type TextItemLike } from './geometry';
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+// pdf.js (~450 KB) is imported lazily in PdfDoc.load so the library page and
+// app shell don't pay for it; only the editor route triggers the download.
 
 export interface PdfTextItem extends TextItemLike {
   str: string;
@@ -23,6 +23,8 @@ export interface PageView {
   height: number;
   viewport: ViewportLike;
   textItems: PdfTextItem[];
+  /** load textItems on demand (highlight/text-snap only needs visible pages) */
+  ensureText(): Promise<void>;
   render(canvas: HTMLCanvasElement): Promise<void>;
 }
 
@@ -30,6 +32,8 @@ export class PdfDoc {
   private constructor(private proxy: any) {}
 
   static async load(url: string): Promise<PdfDoc> {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
     const task = pdfjs.getDocument({
       url,
       // Session is the HttpOnly cookie set by the backend login flow.
@@ -47,19 +51,25 @@ export class PdfDoc {
   }
 }
 
-/** Build a renderable view of one page at the given scale, incl. text items in PDF coords. */
+/** Build a renderable view of one page at the given scale. Text items are NOT
+ *  extracted here (getTextContent is expensive on huge PDFs) — call ensureText(). */
 export async function buildPageView(page: any, scale: number): Promise<PageView> {
   const viewport = page.getViewport({ scale }) as ViewportLike;
-  const text = await page.getTextContent();
-  const textItems: PdfTextItem[] = (text.items as any[])
-    .filter((it) => typeof it.str === 'string' && it.str.trim() !== '')
-    .map((it) => ({ str: it.str, rect: textItemToPdfRect(it) }));
-  return {
+  let textLoaded = false;
+  const view: PageView = {
     num: page.pageNumber,
     width: viewport.width,
     height: viewport.height,
     viewport,
-    textItems,
+    textItems: [],
+    ensureText: async () => {
+      if (view.textItems.length || textLoaded) return;
+      textLoaded = true;
+      const text = await page.getTextContent();
+      view.textItems = (text.items as any[])
+        .filter((it) => typeof it.str === 'string' && it.str.trim() !== '')
+        .map((it) => ({ str: it.str, rect: textItemToPdfRect(it) }));
+    },
     render: async (canvas: HTMLCanvasElement) => {
       canvas.width = viewport.width;
       canvas.height = viewport.height;
@@ -68,4 +78,5 @@ export async function buildPageView(page: any, scale: number): Promise<PageView>
       await page.render({ canvasContext: ctx, viewport }).promise;
     }
   };
+  return view;
 }

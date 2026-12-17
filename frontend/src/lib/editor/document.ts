@@ -15,8 +15,11 @@ export async function loadDocument(store: EditorStore): Promise<void> {
 export async function rerender(store: EditorStore): Promise<void> {
   const pdf = store.pdf;
   if (!pdf) return;
-  const seq = ++store.int.renderSeq;
   const z = store.zoom;
+  // nothing to do when the baked zoom already matches (e.g. the mount-time
+  // zoom timer firing right after loadDocument rendered at this zoom)
+  if (store.pages.length > 0 && store.renderedZoom === z) return;
+  const seq = ++store.int.renderSeq;
   const views = [];
   for (let i = 1; i <= pdf.pageCount; i++) {
     views.push(await buildPageView(await pdf.page(i), z));

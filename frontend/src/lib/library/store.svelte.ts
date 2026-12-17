@@ -87,6 +87,18 @@ export class LibraryStore {
     await this.refreshDocs();
   }
 
+  /** Apply a server-returned doc update to the local lists (no refetch). */
+  private patchDoc(updated: DocumentDto): void {
+    this.docs = this.docs.map((d) => (d.id === updated.id ? updated : d));
+    this.allDocs = this.allDocs.map((d) => (d.id === updated.id ? updated : d));
+  }
+
+  /** Remove a doc from the local lists (no refetch). */
+  private dropDoc(id: number): void {
+    this.docs = this.docs.filter((d) => d.id !== id);
+    this.allDocs = this.allDocs.filter((d) => d.id !== id);
+  }
+
   async onUpload(files: FileList | null): Promise<void> {
     if (!files || files.length === 0) return;
     this.busy = true;
@@ -149,19 +161,24 @@ export class LibraryStore {
   }
 
   async submitEdit(): Promise<void> {
-    if (!this.editingDoc) return;
-    await api.updateDocument(this.editingDoc.id, {
+    const prev = this.editingDoc;
+    if (!prev) return;
+    const updated = await api.updateDocument(prev.id, {
       title: this.editTitle.trim(),
       folderId: this.editFolder
     });
     this.showEditModal = false;
-    await this.refreshAll();
+    this.patchDoc(updated);
+    // folder membership may have changed: refresh the visible list only
+    if (updated.folderId !== prev.folderId || this.selFolder !== null) {
+      await this.refreshDocs();
+    }
   }
 
   async removeDoc(doc: DocumentDto): Promise<void> {
     if (!confirm(`Delete "${doc.title}" and all its annotations?`)) return;
     await api.deleteDocument(doc.id);
-    await this.refreshAll();
+    this.dropDoc(doc.id);
   }
 
   async toggleDocTag(doc: DocumentDto, tag: Tag): Promise<void> {
@@ -172,7 +189,7 @@ export class LibraryStore {
       ? await api.detachTag(doc.id, tag.id)
       : await api.attachTag(doc.id, tag.id);
     if (this.editingDoc?.id === doc.id) this.editingDoc = updated;
-    await this.refreshAll();
+    this.patchDoc(updated);
   }
 }
 

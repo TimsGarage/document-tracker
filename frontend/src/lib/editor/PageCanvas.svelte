@@ -36,6 +36,12 @@
   // strips open when toggled, or automatically when the page already has margin notes
   const lw = $derived(sides === 'left' || sides === 'both' || (!sides && hasLeftNotes) ? NOTE_W_LEFT : 0);
   const rw = $derived(sides === 'right' || sides === 'both' || (!sides && hasRightNotes) ? NOTE_W_RIGHT : 0);
+
+  // only mounted (visible) pages pay for text extraction; re-run when the
+  // page view object is rebuilt (zoom change)
+  $effect(() => {
+    void pv.ensureText();
+  });
 </script>
 
 <div
