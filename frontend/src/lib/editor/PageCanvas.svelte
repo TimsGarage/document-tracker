@@ -1,12 +1,41 @@
 <script lang="ts">
   import AnnotationLayer from './AnnotationLayer.svelte';
+  import Icon from '$lib/components/Icon.svelte';
   import { pageOps, submitTextDraft } from './ops';
   import { pdfToScreen } from './render';
-  import type { TextData } from '$lib/types';
+  import type { StrokeData, TextData } from '$lib/types';
   import type { PageView } from '$lib/pdf/pdf';
   import type { EditorStore } from './store.svelte';
 
   let { store, pv }: { store: EditorStore; pv: PageView } = $props();
+
+  /** margin notes strip widths in CSS px (at rendered zoom) */
+  const NOTE_W_LEFT = 300;
+  const NOTE_W_RIGHT = 600;
+
+  // strokes whose points fall outside the page rect are margin notes
+  const marginOps = $derived(
+    pageOps(store, pv.num).filter((op) => {
+      if (op.kind !== 'stroke') return false;
+      return (op.data as StrokeData).points.some(([x, y]) => {
+        const [sx] = pv.viewport.convertToViewportPoint(x, y);
+        return sx < -2 || sx > pv.width + 2;
+      });
+    })
+  );
+  const hasLeftNotes = $derived(
+    marginOps.some((op) =>
+      (op.data as StrokeData).points.some(([x]) => pv.viewport.convertToViewportPoint(x, 0)[0] < -2)
+    )
+  );
+  const hasRightNotes = $derived(marginOps.length > 0 && !hasLeftNotes ? true : marginOps.some((op) =>
+    (op.data as StrokeData).points.some(([x]) => pv.viewport.convertToViewportPoint(x, 0)[0] > pv.width + 2)
+  ));
+
+  const sides = $derived(store.noteSides[pv.num]);
+  // strips open when toggled, or automatically when the page already has margin notes
+  const lw = $derived(sides === 'left' || sides === 'both' || (!sides && hasLeftNotes) ? NOTE_W_LEFT : 0);
+  const rw = $derived(sides === 'right' || sides === 'both' || (!sides && hasRightNotes) ? NOTE_W_RIGHT : 0);
 </script>
 
 <div
@@ -15,8 +44,28 @@
   style:width="{pv.width}px"
   style:height="{pv.height}px"
 >
+  {#if lw}<div class="note-strip left" style:width="{lw}px"></div>{/if}
+  {#if rw}<div class="note-strip right" style:width="{rw}px"></div>{/if}
   <canvas bind:this={store.int.canvases[pv.num]}></canvas>
-  <AnnotationLayer {store} {pv} />
+  <AnnotationLayer {store} {pv} {lw} {rw} />
+  <button
+    class="note-toggle left"
+    class:open={lw > 0}
+    title="Notes strip on the left"
+    onclick={() => store.toggleNotes(pv.num, 'left')}
+  >
+    <Icon name="note_add" size={15} />
+    {#if marginOps.length}<span class="badge">{marginOps.length}</span>{/if}
+  </button>
+  <button
+    class="note-toggle right"
+    class:open={rw > 0}
+    title="Notes strip on the right"
+    onclick={() => store.toggleNotes(pv.num, 'right')}
+  >
+    <Icon name="note_add" size={15} />
+    {#if marginOps.length}<span class="badge">{marginOps.length}</span>{/if}
+  </button>
 
   {#each pageOps(store, pv.num) as op (op.id)}
     {#if op.kind === 'text'}
@@ -56,6 +105,79 @@
     position: relative;
     box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
     background: white;
+  }
+
+  /* margin notes strips: extra freehand space attached to the page, same
+     height, rendered outside the page rect (strokes there have x < 0 or
+     x > pageWidth in PDF coords) */
+  .note-strip {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background: #ffffff;
+    border: 1px dashed var(--border);
+    box-sizing: border-box;
+  }
+
+  /* small gap between the page and the notes strip */
+  .note-strip.left {
+    right: calc(100% + 8px);
+    border-right: none;
+    border-radius: 8px;
+  }
+
+  .note-strip.right {
+    left: calc(100% + 8px);
+    border-left: none;
+    border-radius: 8px;
+  }
+
+  .note-toggle {
+    position: absolute;
+    top: 6px;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: rgba(23, 26, 33, 0.75);
+    color: var(--muted);
+    font-size: 11px;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .page:hover .note-toggle,
+  .note-toggle.open {
+    opacity: 1;
+  }
+
+  .note-toggle:hover {
+    color: var(--text);
+  }
+
+  .note-toggle.open {
+    background: var(--accent);
+    color: white;
+  }
+
+  .note-toggle.left {
+    left: 6px;
+  }
+
+  .note-toggle.right {
+    right: 6px;
+  }
+
+  .note-toggle .badge {
+    background: rgba(0, 0, 0, 0.35);
+    border-radius: 999px;
+    padding: 0 5px;
+  }
+
+  .note-toggle.open .badge {
+    background: rgba(255, 255, 255, 0.25);
   }
 
   canvas {

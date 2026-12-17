@@ -42,6 +42,25 @@ var seedDocs = map[string][]string{
 	"Reading list":  {"Research Notes"},
 }
 
+// seedMulti maps a folder path to multi-page sample documents (title + page titles).
+var seedMulti = map[string][]struct {
+	Title string
+	Pages []string
+}{
+	"Reading list": {
+		{
+			Title: "Technical Handbook (sample)",
+			Pages: []string{
+				"Chapter 1 - Introduction",
+				"Chapter 2 - Linear Algebra",
+				"Chapter 3 - Differential Equations",
+				"Chapter 4 - Probability",
+				"Chapter 5 - Worked Examples",
+			},
+		},
+	},
+}
+
 func main() {
 	cfg := config.Load()
 	st, err := store.Open(cfg)
@@ -106,6 +125,35 @@ func main() {
 			log.Printf("seeded %q (%d bytes) in %q", title, len(pdf), folderPathOrUnfiled(folderPath))
 		}
 	}
+
+	for folderPath, multis := range seedMulti {
+		for _, m := range multis {
+			var count int64
+			db.Model(&models.Document{}).
+				Where("owner_id = ? AND title = ?", devUserSub, m.Title).
+				Count(&count)
+			if count > 0 {
+				log.Printf("document %q already exists, skipping", m.Title)
+				continue
+			}
+			pdf := makeMultiPagePDF(m.Pages)
+			stored := uuid.NewString() + ".pdf"
+			if err := os.WriteFile(st.PDFPath(stored), pdf, 0o644); err != nil {
+				log.Fatalf("write pdf: %v", err)
+			}
+			doc := models.Document{
+				Title:    m.Title,
+				FileName: stored,
+				Size:     int64(len(pdf)),
+				FolderID: folderIDs[folderPath],
+				OwnerID:  devUserSub,
+			}
+			if err := db.Create(&doc).Error; err != nil {
+				log.Fatalf("create document %q: %v", m.Title, err)
+			}
+			log.Printf("seeded %q (%d pages, %d bytes) in %q", m.Title, len(m.Pages), len(pdf), folderPathOrUnfiled(folderPath))
+		}
+	}
 	fmt.Println("seed done")
 }
 
@@ -149,6 +197,45 @@ func makePDF(lines ...string) []byte {
 		fmt.Fprintf(&b, "%010d 00000 n \n", offsets[i])
 	}
 	fmt.Fprintf(&b, "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", xref)
+	return b.Bytes()
+}
+
+// makeMultiPagePDF builds a valid PDF with one page per given title
+// (plus a small body line), enough for pdf.js to render every page.
+func makeMultiPagePDF(titles []string) []byte {
+	n := len(titles)
+	// objects: 1 catalog, 2 pages, 3 font, then per page: page obj, content obj
+	total := 3 + 2*n
+	var b bytes.Buffer
+	offsets := make([]int, total+1)
+	obj := func(id int, body string) {
+		offsets[id] = b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", id, body)
+	}
+	b.WriteString("%PDF-1.4\n")
+	kids := make([]string, n)
+	for i := range titles {
+		kids[i] = fmt.Sprintf("%d 0 R", 4+2*i)
+	}
+	obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	obj(2, fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), n))
+	obj(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+	for i, title := range titles {
+		pageID := 4 + 2*i
+		contentID := 5 + 2*i
+		obj(pageID, fmt.Sprintf(
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>",
+			contentID))
+		content := fmt.Sprintf("BT /F1 22 Tf 72 720 Td (%s) Tj /F1 12 Tf 0 -30 Td (Sample page %d of %d — seeded for local development.) Tj ET",
+			esc(title), i+1, n)
+		obj(contentID, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content))
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", total+1)
+	for i := 1; i <= total; i++ {
+		fmt.Fprintf(&b, "%010d 00000 n \n", offsets[i])
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", total+1, xref)
 	return b.Bytes()
 }
 

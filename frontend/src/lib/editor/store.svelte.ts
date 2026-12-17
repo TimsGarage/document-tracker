@@ -48,6 +48,23 @@ export class EditorStore {
 	currentPage = $state(1);
 	pageInput = $state(1);
 
+	// margin notes: per page, which side strips are open ('left'/'right'/'both')
+	noteSides = $state<Record<number, 'left' | 'right' | 'both'>>({});
+
+	toggleNotes(page: number, side: 'left' | 'right'): void {
+		const cur = this.noteSides[page];
+		let next: 'left' | 'right' | 'both' | undefined;
+		if (cur === side) next = undefined;
+		else if (!cur) next = side;
+		else if (cur !== 'both') next = 'both';
+		else next = side === 'left' ? 'right' : 'left';
+		if (next) this.noteSides = { ...this.noteSides, [page]: next };
+		else {
+		const { [page]: _drop, ...rest } = this.noteSides;
+			this.noteSides = rest;
+		}
+	}
+
 	// floating toolbar position
 	tbMode = $state<TbMode>("top");
 	tbX = $state(0);

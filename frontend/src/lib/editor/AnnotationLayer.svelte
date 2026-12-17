@@ -14,9 +14,17 @@
   import { isDrawTool } from './types';
   import type { EditorStore } from './store.svelte';
 
-  let { store, pv }: { store: EditorStore; pv: PageView } = $props();
+  let {
+    store,
+    pv,
+    lw = 0,
+    rw = 0
+  }: { store: EditorStore; pv: PageView; lw?: number; rw?: number } = $props();
 
   const isDrawMode = $derived(isDrawTool(store.tool));
+  // the overlay spans the margin note strips too, so strokes with x outside
+  // the page rect render (and can be drawn) there; toPdf() maps them back
+  const overlayW = $derived(pv.width + lw + rw);
 </script>
 
 <svg
@@ -25,9 +33,10 @@
   class:hl-mode={store.tool === 'highlight'}
   class:eraser-mode={store.tool === 'eraser'}
   class:draw-mode={isDrawMode}
-  width={pv.width}
+  style:left="{-lw}px"
+  width={overlayW}
   height={pv.height}
-  viewBox="0 0 {pv.width} {pv.height}"
+  viewBox="{-lw} 0 {overlayW} {pv.height}"
   onpointerdown={(e) => onPointerDown(store, pv, e)}
   onpointermove={(e) => onPointerMove(store, pv, e)}
   onpointerup={(e) => { onPointerEnd(store, e); onPointerUp(store, pv); }}

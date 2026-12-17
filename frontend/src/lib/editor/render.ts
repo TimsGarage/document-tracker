@@ -4,7 +4,10 @@ import type { EditorStore } from './store.svelte';
 
 /** Client (viewport) coords -> PDF user-space point, undoing the CSS zoom preview. */
 export function toPdf(store: EditorStore, pv: PageView, e: PointerEvent): [number, number] {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  // measure from the page element, not the event target: the annotation overlay
+  // extends into the margin note strips, so its left edge != page left edge
+  const pageEl = store.int.pageEls[pv.num];
+  const r = (pageEl ?? (e.currentTarget as HTMLElement)).getBoundingClientRect();
   const s = store.cssScale;
   return pv.viewport.convertToPdfPoint((e.clientX - r.left) / s, (e.clientY - r.top) / s);
 }
