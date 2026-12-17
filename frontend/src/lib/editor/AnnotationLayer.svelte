@@ -29,9 +29,14 @@
   const visibleOps = $derived.by(() => {
     void store.scrollTick; // re-cull on every scroll frame (scrollTop is not reactive)
     const el = store.scrollEl;
-    const ops = pageOps(store, pv.num);
-    // no culling in select/eraser: culled strokes must stay clickable/erasable
-    if (!el || store.tool === 'select' || store.tool === 'eraser') return ops;
+    let ops = pageOps(store, pv.num);
+    // no culling in select/eraser (culled strokes must stay clickable), and not
+    // during the CSS-zoom preview (scrollTop units change until rerender commits)
+    if (!el || store.tool === 'select' || store.tool === 'eraser' || store.zoom !== store.renderedZoom) {
+      return ops;
+    }
+    // cap rendered ops per page so a note-heavy page can't create 10k SVG nodes
+    if (ops.length > 2000) ops = ops.slice(0, 2000);
     const top = store.topOf(pv.num);
     const s = store.cssScale;
     const lo = el.scrollTop / s - top - 40;

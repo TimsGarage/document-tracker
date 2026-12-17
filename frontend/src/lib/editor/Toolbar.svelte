@@ -69,7 +69,10 @@
 		{ w: 3, dot: 12 },
 	];
 
-	const setTool = (t: Tool) => (store.tool = t);
+	const setTool = (t: Tool) => {
+		store.tool = t;
+		showSettings = false; // close the settings popover on tool change
+	};
 </script>
 
 <div

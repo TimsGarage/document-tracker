@@ -32,8 +32,19 @@ export async function loadPrefs(): Promise<void> {
   try {
     const res = await api.getPreferences();
     const pen = (res.data as Partial<UserPrefs> | null)?.pen;
-    if (pen && JSON.stringify(prefs.pen) === before) {
-      prefs.pen = { ...defaultPrefs().pen, ...pen };
+    if (!pen || typeof pen !== 'object') return;
+    // validate types before merging (server stores arbitrary JSON)
+    const clean: PenPrefs = { ...defaultPrefs().pen };
+    if (typeof pen.width === 'number') clean.width = Math.min(6, Math.max(0.3, pen.width));
+    if (typeof pen.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(pen.color)) clean.color = pen.color;
+    if (typeof pen.smoothing === 'number') clean.smoothing = Math.min(1, Math.max(0, pen.smoothing));
+    if (typeof pen.pressure === 'boolean') clean.pressure = pen.pressure;
+    if (typeof pen.taper === 'boolean') clean.taper = pen.taper;
+    if (JSON.stringify(prefs.pen) === before) {
+      prefs.pen = clean;
+      lastSaved = JSON.stringify({ pen: clean });
+    } else {
+      lastSaved = ''; // user edited mid-flight: force-save their version next time
     }
   } catch {
     /* keep defaults */

@@ -13,9 +13,13 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: {
-      '/api': { target: 'http://localhost:8080', changeOrigin: true, ws: true },
-      '/auth': { target: 'http://localhost:8080', changeOrigin: true }
-    }
+    proxy: (() => {
+      // honor BACKEND_PORT from the environment (e.g. `make dev BACKEND_PORT=9000`)
+      const target = `http://localhost:${process.env.BACKEND_PORT ?? 8080}`;
+      return {
+        '/api': { target, changeOrigin: true, ws: true },
+        '/auth': { target, changeOrigin: true }
+      };
+    })()
   }
 });

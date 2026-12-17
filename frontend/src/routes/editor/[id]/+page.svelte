@@ -90,7 +90,9 @@
     disconnectSync(store);
     clearTimeout(store.int.zoomTimer);
     clearTimeout(store.int.viewSaveTimer);
-    persistViewState(store, true, store.int.resetPending); // keepalive: survives page unload/navigation
+    // keepalive save on unload; only send a pending reset if the session never
+    // scrolled deep again (otherwise the reset would erase a deeper position)
+    persistViewState(store, true, store.int.resetPending && store.int.maxScrollTop === 0);
     window.removeEventListener('keydown', onKey);
   });
 </script>
