@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
   import Icon from '$lib/components/Icon.svelte';
   import Button from '$lib/components/Button.svelte';
   import Sidebar from '$lib/library/Sidebar.svelte';
@@ -18,7 +19,10 @@
   $effect(() => {
     void store.q;
     clearTimeout(qTimer);
-    qTimer = setTimeout(() => store.refreshDocs(), 250);
+    qTimer = setTimeout(() => {
+      if (store.q.trim()) void store.runSearch();
+      else void store.refreshDocs();
+    }, 250);
   });
 
   $effect(() => {
@@ -76,9 +80,49 @@
       ondragleave={() => (store.dragOver = false)}
       ondrop={(e) => { e.preventDefault(); store.dragOver = false; store.onUpload(e.dataTransfer?.files ?? null); }}
     >
-      {#if store.childFolders.length === 0 && store.docs.length === 0}
+      {#if store.q.trim()}
+        {#if store.searching}
+          <p class="empty">Searching…</p>
+        {:else if store.searchHits.length === 0}
+          <p class="empty">No matches for “{store.q.trim()}”.</p>
+        {:else}
+          <div class="hits">
+            {#each store.searchHits as hit (hit.kind + hit.docId + (hit.page ?? 0) + (hit.opId ?? ''))}
+              <button
+                class="hit"
+                onclick={() => goto(hit.page ? `/editor/${hit.docId}?page=${hit.page}` : `/editor/${hit.docId}`)}
+              >
+                <Icon name={hit.kind === 'page' ? 'article' : hit.kind === 'annotation' ? 'text_fields' : 'picture_as_pdf'} size={17} />
+                <span class="hit-main">
+                  <span class="hit-title">{hit.title}{hit.page ? ` — p.${hit.page}` : ''}</span>
+                  <span class="hit-snippet">{hit.snippet}</span>
+                </span>
+                <span class="hit-kind">{hit.kind}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      {:else if store.childFolders.length === 0 && store.docs.length === 0}
         <p class="empty">Nothing here yet — upload a PDF, drop one onto this area, or create a folder.</p>
       {:else}
+        {#if store.selectedDocs.size > 0}
+          <div class="bulk-bar">
+            <span>{store.selectedDocs.size} selected</span>
+            <select
+              class="select"
+              value=""
+              onchange={(e) => { const v = e.currentTarget.value; void store.bulkMove(v === '' ? null : Number(v)); }}
+            >
+              <option value="">Move to…</option>
+              <option value="">Unfiled</option>
+              {#each store.folders as f (f.id)}
+                <option value={f.id}>{f.name}</option>
+              {/each}
+            </select>
+            <Button variant="danger" onclick={() => store.bulkDelete()}>Delete</Button>
+            <Button onclick={() => (store.selectedDocs = new Set())}>Clear</Button>
+          </div>
+        {/if}
         <div class="doc-grid">
           {#each store.childFolders as node (node.folder.id)}
             <FolderCard {store} {node} />
@@ -185,6 +229,78 @@
     color: var(--muted);
     text-align: center;
     margin-top: 80px;
+  }
+
+  .hits {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 760px;
+  }
+
+  .hit {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    text-align: left;
+    color: var(--text);
+  }
+
+  .hit:hover {
+    border-color: var(--accent);
+  }
+
+  .hit-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .hit-title {
+    font-weight: 600;
+    font-size: 14px;
+  }
+
+  .hit-snippet {
+    color: var(--muted);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hit-kind {
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+
+  .bulk-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    font-size: 13px;
+  }
+
+  .bulk-bar .select {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font: inherit;
   }
 
   .error-banner {

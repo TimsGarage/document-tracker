@@ -10,7 +10,8 @@
     counts,
     onselect,
     onaddchild,
-    ondelete
+    ondelete,
+    onmove
   }: {
     nodes: FolderNode[];
     selected: number | 'unfiled' | null;
@@ -18,13 +19,24 @@
     onselect: (id: number | 'unfiled' | null) => void;
     onaddchild: (parentId: number) => void;
     ondelete: (id: number) => void;
+    onmove?: (docId: number, folderId: number) => void;
   } = $props();
 </script>
 
 <ul class="tree">
   {#each nodes as node (node.folder.id)}
     <li>
-      <div class="row" class:active={selected === node.folder.id}>
+      <div
+        class="row"
+        class:active={selected === node.folder.id}
+        ondragover={(e) => { if (onmove) { e.preventDefault(); e.dataTransfer!.dropEffect = 'move'; } }}
+        ondrop={(e) => {
+          if (!onmove) return;
+          e.preventDefault();
+          const id = Number(e.dataTransfer?.getData('text/document-id'));
+          if (id) onmove(id, node.folder.id);
+        }}
+      >
         <button class="name" onclick={() => onselect(node.folder.id)} title={node.folder.name}>
           <Icon name="folder" size={18} />
           <span class="label">{node.folder.name}</span>
@@ -42,7 +54,7 @@
         </span>
       </div>
       {#if node.children.length}
-        <FolderTree nodes={node.children} {selected} {counts} {onselect} {onaddchild} {ondelete} />
+        <FolderTree nodes={node.children} {selected} {counts} {onselect} {onaddchild} {ondelete} {onmove} />
       {/if}
     </li>
   {/each}

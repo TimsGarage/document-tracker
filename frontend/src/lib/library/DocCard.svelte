@@ -7,16 +7,41 @@
   import type { DocumentDto } from '$lib/types';
 
   let { store, doc }: { store: LibraryStore; doc: DocumentDto } = $props();
+
+  let thumbFailed = $state(false);
 </script>
 
 <div
   class="doc-card"
+  class:selected={store.selectedDocs.has(doc.id)}
   role="button"
   tabindex="0"
+  draggable="true"
+  ondragstart={(e) => {
+    e.dataTransfer?.setData('text/document-id', String(doc.id));
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  }}
   onclick={() => goto(`/editor/${doc.id}`)}
   onkeydown={(e) => e.key === 'Enter' && goto(`/editor/${doc.id}`)}
 >
-  <Icon name="picture_as_pdf" size={34} />
+  <input
+    type="checkbox"
+    class="pick"
+    checked={store.selectedDocs.has(doc.id)}
+    onclick={(e) => { e.stopPropagation(); store.toggleSelect(doc.id); }}
+    title="Select for bulk actions"
+  />
+  {#if !thumbFailed}
+    <img
+      class="thumb"
+      src="/api/documents/{doc.id}/thumb"
+      alt=""
+      loading="lazy"
+      onerror={() => (thumbFailed = true)}
+    />
+  {:else}
+    <Icon name="picture_as_pdf" size={34} />
+  {/if}
   <span class="title" title={doc.title}>{doc.title}</span>
   <span class="meta">{fmtSize(doc.size)} · {fmtDate(doc.createdAt)}</span>
   <span class="tags">
@@ -32,6 +57,7 @@
 
 <style>
   .doc-card {
+    position: relative;
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -51,6 +77,28 @@
 
   .doc-card :global(.material-symbols-outlined) {
     color: var(--accent-2);
+  }
+
+  .doc-card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .doc-card .pick {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 2;
+    accent-color: var(--accent);
+  }
+
+  .doc-card .thumb {
+    width: 100%;
+    height: 110px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: white;
   }
 
   .title {

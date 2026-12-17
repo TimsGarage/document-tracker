@@ -91,6 +91,36 @@ export function listDocuments(params: ListDocumentsParams = {}): Promise<Documen
 export const getDocument = (id: number): Promise<DocumentDto> =>
   request<DocumentDto>(`/api/documents/${id}`);
 
+// ---------- search / page text / thumbnails ----------
+
+export interface SearchHit {
+  kind: 'document' | 'page' | 'annotation';
+  docId: number;
+  title: string;
+  page?: number;
+  opId?: string;
+  snippet: string;
+}
+
+export const search = (q: string): Promise<{ hits: SearchHit[] }> =>
+  request(`/api/search?q=${encodeURIComponent(q)}`);
+
+export interface PageText {
+  page: number;
+  text: string;
+  scanned?: boolean;
+}
+
+export const saveDocText = (id: number, pages: PageText[]): Promise<{ saved: number }> =>
+  request(`/api/documents/${id}/text`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pages })
+  });
+
+export const uploadThumb = (id: number, blob: Blob): Promise<void> =>
+  request(`/api/documents/${id}/thumb`, { method: 'POST', body: blob });
+
 // ---------- user preferences (cross-device pen/UI settings) ----------
 
 export const getPreferences = (): Promise<{ data: unknown }> => request('/api/preferences');

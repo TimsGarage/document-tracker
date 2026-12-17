@@ -13,14 +13,20 @@
   <button
     class="nav-item"
     class:active={store.selFolder === null && store.selTag === null}
-    onclick={() => { store.selFolder = null; store.selTag = null; }}
+    onclick={() => { store.selFolder = null; store.selTag = null; store.q = ''; }}
   >
     <Icon name="library_books" size={19} /> Home
   </button>
   <button
     class="nav-item"
     class:active={store.selFolder === 'unfiled'}
-    onclick={() => { store.selFolder = 'unfiled'; store.selTag = null; }}
+    onclick={() => { store.selFolder = 'unfiled'; store.selTag = null; store.q = ''; }}
+    ondragover={(e) => { e.preventDefault(); e.dataTransfer!.dropEffect = 'move'; }}
+    ondrop={(e) => {
+      e.preventDefault();
+      const id = Number(e.dataTransfer?.getData('text/document-id'));
+      if (id) void store.moveDoc(id, null);
+    }}
   >
     <Icon name="drafts" size={19} /> Unfiled
     {#if store.counts.get('unfiled')}<span class="count">{store.counts.get('unfiled')}</span>{/if}
@@ -35,9 +41,10 @@
       nodes={store.tree}
       selected={store.selFolder}
       counts={store.counts}
-      onselect={(id) => { if (id !== 'unfiled') store.openFolder(id); else { store.selFolder = id; store.selTag = null; } }}
+      onselect={(id) => { if (id !== 'unfiled') store.openFolder(id); else { store.selFolder = id; store.selTag = null; } store.q = ''; }}
       onaddchild={(pid) => store.openFolderModal(pid)}
       ondelete={(id) => store.removeFolder(id)}
+      onmove={(docId, folderId) => void store.moveDoc(docId, folderId)}
     />
   </div>
 
@@ -52,7 +59,7 @@
           {tag}
           active={store.selTag === tag.id}
           removable
-          onclick={() => (store.selTag = store.selTag === tag.id ? null : tag.id)}
+          onclick={() => { store.selTag = store.selTag === tag.id ? null : tag.id; store.q = ''; }}
           onremove={() => store.removeTag(tag.id)}
         />
       {/each}

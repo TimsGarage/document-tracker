@@ -1,4 +1,5 @@
 import * as api from '$lib/api';
+import { extractTextPages, renderThumbnail } from '$lib/pdf/extract';
 import { buildFolderTree, findFolderNode, folderDocCounts, folderPath } from '$lib/tree';
 import type { FolderNode } from '$lib/tree';
 import type { DocumentDto, Folder, Tag } from '$lib/types';
@@ -28,6 +29,56 @@ export class LibraryStore {
   showEditModal = $state(false);
   editTitle = $state('');
   editFolder = $state<number | null>(null);
+
+  // multi-select + bulk actions
+  selectedDocs = $state<Set<number>>(new Set());
+  // full-text search results (shown when q is non-empty)
+  searchHits = $state<api.SearchHit[]>([]);
+  searching = $state(false);
+
+  toggleSelect(id: number): void {
+    const s = new Set(this.selectedDocs);
+    if (s.has(id)) s.delete(id);
+    else s.add(id);
+    this.selectedDocs = s;
+  }
+
+  async moveDoc(id: number, folderId: number | null): Promise<void> {
+    await api.updateDocument(id, { folderId });
+    const s = new Set(this.selectedDocs);
+    s.delete(id);
+    this.selectedDocs = s;
+    await this.refreshAll();
+  }
+
+  async bulkMove(folderId: number | null): Promise<void> {
+    for (const id of this.selectedDocs) await api.updateDocument(id, { folderId });
+    this.selectedDocs = new Set();
+    await this.refreshAll();
+  }
+
+  async bulkDelete(): Promise<void> {
+    if (!confirm(`Delete ${this.selectedDocs.size} document(s) and all their annotations?`)) return;
+    for (const id of this.selectedDocs) await api.deleteDocument(id);
+    this.selectedDocs = new Set();
+    await this.refreshAll();
+  }
+
+  async runSearch(): Promise<void> {
+    const q = this.q.trim();
+    if (!q) {
+      this.searchHits = [];
+      return;
+    }
+    this.searching = true;
+    try {
+      this.searchHits = (await api.search(q)).hits;
+    } catch {
+      this.searchHits = [];
+    } finally {
+      this.searching = false;
+    }
+  }
 
   tree = $derived(buildFolderTree(this.folders));
   counts = $derived(folderDocCounts(this.allDocs));
@@ -105,10 +156,19 @@ export class LibraryStore {
     this.error = '';
     try {
       for (const f of Array.from(files)) {
-        await api.uploadDocument(f, {
+        const doc = await api.uploadDocument(f, {
           folderId: typeof this.selFolder === 'number' ? this.selFolder : null,
           tagIds: this.selTag ? [this.selTag] : []
         });
+        // extract page text (for full-text search) + thumbnail, best effort
+        try {
+          const pages = await extractTextPages(f);
+          await api.saveDocText(doc.id, pages);
+        } catch { /* search just won't cover this doc */ }
+        try {
+          const thumb = await renderThumbnail(f);
+          await api.uploadThumb(doc.id, thumb);
+        } catch { /* no thumbnail */ }
       }
       await this.refreshAll();
     } catch (e) {
