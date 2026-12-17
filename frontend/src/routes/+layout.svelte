@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { auth } from '$lib/auth.svelte';
+  import { loadPrefs } from '$lib/prefs.svelte';
 
   let { children }: { children: Snippet } = $props();
 
@@ -11,6 +12,7 @@
   // the backend login flow (backend -> Tapu -> back to /auth/callback).
   onMount(() => {
     void auth.init();
+    void loadPrefs();
   });
 
   $effect(() => {

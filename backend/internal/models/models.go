@@ -55,6 +55,14 @@ type DocumentPosition struct {
 	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
+// UserPreference stores an arbitrary JSON blob of per-user UI preferences
+// (pen settings etc.) so they follow the user across devices. One row per owner.
+type UserPreference struct {
+	OwnerID   string          `gorm:"size:64;primaryKey" json:"-"`
+	Data      json.RawMessage `gorm:"type:text;not null" json:"data"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+}
+
 // Annotation kinds stored in Annotation.Kind.
 const (
 	KindStroke    = "stroke"

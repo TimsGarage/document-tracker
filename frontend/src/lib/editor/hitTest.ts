@@ -33,8 +33,9 @@ export function hitTestOp(op: AnnotationOp, p: PdfPoint, tol = ERASE_TOLERANCE):
     const d = op.data as StrokeData;
     const pts = d.points;
     if (!pts.length) return false;
-    if (pts.length === 1) return Math.hypot(p.x - pts[0][0], p.y - pts[0][1]) <= tol;
-    const hitTol = Math.max(tol, d.width / 2);
+    const maxW = d.widths ? Math.max(...d.widths) : d.width;
+    if (pts.length === 1) return Math.hypot(p.x - pts[0][0], p.y - pts[0][1]) <= Math.max(tol, maxW / 2);
+    const hitTol = Math.max(tol, maxW / 2);
     for (let i = 1; i < pts.length; i++) {
       if (distToSegment(p, pts[i - 1], pts[i]) <= hitTol) return true;
     }

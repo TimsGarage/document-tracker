@@ -3,6 +3,8 @@ import { applyUndo, recordCreate, recordDelete } from '$lib/history';
 import { uid } from '$lib/util';
 import { selectionQuads, wordQuadAt, lineQuadAt, type PdfPoint } from '$lib/pdf/geometry';
 import { hitTestOp } from './hitTest';
+import { taperWidths } from './smoothing';
+import { prefs } from '$lib/prefs.svelte';
 import type { AnnotationOp, HighlightData, StrokeData, TextData } from '$lib/types';
 import type { EditorStore } from './store.svelte';
 
@@ -16,8 +18,9 @@ export function sendStroke(store: EditorStore): AnnotationOp | null {
   if (!drawing || drawing.kind !== 'pen' || !store.strokeId) return null;
   const data: StrokeData = {
     points: drawing.points.map((p) => [...p] as [number, number]),
-    color: store.penColor,
-    width: store.penWidth
+    color: prefs.pen.color,
+    width: prefs.pen.width,
+    widths: taperWidths(drawing.widths, prefs.pen.taper)
   };
   const op: AnnotationOp = {
     id: store.strokeId,

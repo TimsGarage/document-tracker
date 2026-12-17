@@ -46,7 +46,8 @@ export interface AnnotationOp {
 export interface StrokeData {
   points: [number, number][];
   color: string;
-  width: number; // in PDF points
+  width: number; // base width in PDF points
+  widths?: number[]; // optional per-point widths (pressure/velocity/taper); fallback = width
 }
 
 export interface HighlightData {

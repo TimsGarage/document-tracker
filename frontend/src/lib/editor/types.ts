@@ -12,7 +12,7 @@ export const isDrawTool = (t: Tool): boolean => t === 'pen' || t === 'highlight'
 export type TbMode = 'top' | 'left' | 'custom';
 
 export type Drawing =
-  | { kind: 'pen'; page: number; points: [number, number][] }
+  | { kind: 'pen'; page: number; points: [number, number][]; widths: number[]; smooth: import('./smoothing').SmoothState }
   | {
       kind: 'highlight';
       page: number;

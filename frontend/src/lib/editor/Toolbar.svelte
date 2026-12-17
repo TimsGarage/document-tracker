@@ -6,10 +6,61 @@
 	import ColorInput from "$lib/components/ColorInput.svelte";
 	import { undo, deleteSelected } from "./ops";
 	import { toggleTbMode, onGripDown } from "./view";
+	import { prefs, scheduleSavePrefs } from "$lib/prefs.svelte";
+	import { smoothInit, smoothStep, pointWidth, taperWidths } from "./smoothing";
 	import type { EditorStore } from "./store.svelte";
 	import type { Tool } from "./types";
 
 	let { store }: { store: EditorStore } = $props();
+
+	let showSettings = $state(false);
+	let previewCanvas: HTMLCanvasElement;
+
+	// persist any pen-pref change (debounced inside scheduleSavePrefs)
+	$effect(() => {
+		void prefs.pen.width;
+		void prefs.pen.color;
+		void prefs.pen.smoothing;
+		void prefs.pen.pressure;
+		void prefs.pen.taper;
+		scheduleSavePrefs();
+	});
+
+	// live preview stroke through the real pipeline (smooth -> width -> taper)
+	$effect(() => {
+		void prefs.pen.width;
+		void prefs.pen.color;
+		void prefs.pen.smoothing;
+		void prefs.pen.pressure;
+		void prefs.pen.taper;
+		if (!previewCanvas) return;
+		const ctx = previewCanvas.getContext("2d");
+		if (!ctx) return;
+		const W = previewCanvas.width, H = previewCanvas.height;
+		ctx.clearRect(0, 0, W, H);
+		ctx.strokeStyle = prefs.pen.color;
+		ctx.lineCap = "round";
+		ctx.lineJoin = "round";
+		const pts: [number, number][] = [];
+		const widths: number[] = [];
+		let s = smoothInit([10, H / 2], 0);
+		for (let i = 0; i <= 60; i++) {
+			const t = i / 60;
+			const raw: [number, number] = [10 + t * (W - 20), H / 2 + Math.sin(t * Math.PI * 2) * H * 0.3];
+			const p = prefs.pen.smoothing > 0 ? smoothStep(s, raw, i * 8, prefs.pen.smoothing) : raw;
+			pts.push(p);
+			const speed = i === 0 ? 0 : Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) / 0.008;
+			widths.push(pointWidth(prefs.pen.width, 0.7, speed, prefs.pen.pressure) * 3);
+		}
+		const tw = taperWidths(widths, prefs.pen.taper);
+		for (let i = 1; i < pts.length; i++) {
+			ctx.beginPath();
+			ctx.lineWidth = Math.max(0.5, (tw[i - 1] + tw[i]) / 2);
+			ctx.moveTo(pts[i - 1][0], pts[i - 1][1]);
+			ctx.lineTo(pts[i][0], pts[i][1]);
+			ctx.stroke();
+		}
+	});
 
 	const PEN_WIDTHS = [
 		{ w: 0.5, dot: 4 },
@@ -22,7 +73,7 @@
 </script>
 
 <div
-	class="floating-toolbar"
+	class="tb-anchor"
 	class:pos-top={store.tbMode === "top"}
 	class:pos-left={store.tbMode === "left"}
 	class:pos-custom={store.tbMode === "custom"}
@@ -31,6 +82,7 @@
 		? `left:${store.tbX}px;top:${store.tbY}px`
 		: null}
 >
+<div class="floating-toolbar">
 	<span
 		class="grip"
 		onpointerdown={(e) => onGripDown(store, e)}
@@ -60,12 +112,12 @@
 			onclick={() => setTool("pen")}
 			title="Pen (freehand)"
 		/>
-		<ColorInput bind:value={store.penColor} title="Pen color" />
+		<ColorInput bind:value={prefs.pen.color} title="Pen color" />
 		{#each PEN_WIDTHS as p (p.w)}
 			<button
 				class="width-preset"
-				class:active={store.penWidth === p.w}
-				onclick={() => (store.penWidth = p.w)}
+				class:active={prefs.pen.width === p.w}
+				onclick={() => (prefs.pen.width = p.w)}
 				title="Pen width {p.w}pt"
 			>
 				<span
@@ -99,6 +151,11 @@
 
 	<span class="sep"></span>
 	<IconButton
+		icon="settings"
+		title="Pen settings"
+		onclick={() => (showSettings = !showSettings)}
+	/>
+	<IconButton
 		icon="undo"
 		title="Undo (Ctrl+Z / two-finger double-tap)"
 		disabled={store.history.length === 0}
@@ -113,11 +170,35 @@
 		/>
 	{/if}
 </div>
+{#if showSettings}
+	<div class="settings-pop" class:below={store.tbMode === 'top'}>
+		<label class="row">
+			<span>Smoothing</span>
+			<input
+				type="range" min="0" max="1" step="0.05"
+				bind:value={prefs.pen.smoothing}
+			/>
+		</label>
+		<label class="row">
+			<span>Pressure</span>
+			<input type="checkbox" bind:checked={prefs.pen.pressure} />
+		</label>
+		<label class="row">
+			<span>Soft ends</span>
+			<input type="checkbox" bind:checked={prefs.pen.taper} />
+		</label>
+		<canvas bind:this={previewCanvas} width="180" height="48" class="preview"></canvas>
+	</div>
+{/if}
+</div>
 
 <style>
-	.floating-toolbar {
+	.tb-anchor {
 		position: fixed;
 		z-index: 40;
+	}
+
+	.floating-toolbar {
 		display: flex;
 		align-items: center;
 		gap: 6px;
@@ -139,16 +220,21 @@
 		display: none;
 	}
 
-	.pos-top {
+	.tb-anchor.pos-top {
 		top: 62px; /* below the header */
 		left: 50%;
 		transform: translateX(-50%);
 	}
 
-	.pos-left {
+	.tb-anchor.pos-left {
 		left: 12px;
 		top: 50%;
 		transform: translateY(-50%);
+	}
+
+	/* the toolbar itself scrolls in left-dock mode; the anchor must keep
+	   overflow visible so the settings popover is not clipped */
+	.tb-anchor.pos-left .floating-toolbar {
 		flex-direction: column;
 		align-items: stretch;
 		max-width: none;
@@ -158,12 +244,12 @@
 		border-radius: 18px;
 	}
 
-	.pos-left :global(.tool-group) {
+	.tb-anchor.pos-left :global(.tool-group) {
 		flex-direction: column;
 		align-items: stretch;
 	}
 
-	.pos-left .sep {
+	.tb-anchor.pos-left .sep {
 		width: 100%;
 		height: 1px;
 		margin: 2px 0;
@@ -191,6 +277,44 @@
 		height: 24px;
 		background: var(--border);
 		margin: 0 2px;
+	}
+
+	.settings-pop {
+		position: absolute;
+		bottom: calc(100% + 10px);
+		left: 50%;
+		transform: translateX(-50%);
+		max-width: calc(100vw - 20px);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 12px;
+		background: var(--panel);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		box-shadow: 0 10px 32px rgba(0, 0, 0, 0.5);
+		z-index: 50;
+	}
+
+	/* docked at the top of the screen: open downward, not off-screen */
+	.settings-pop.below {
+		bottom: auto;
+		top: calc(100% + 10px);
+	}
+
+	.settings-pop .row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		font-size: 13px;
+		color: var(--text);
+	}
+
+	.settings-pop .preview {
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: #fff;
 	}
 
 	.width-preset {

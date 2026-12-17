@@ -102,6 +102,9 @@ func NewServerWithAuth(cfg *config.Config, st *store.Store, mw *tapugin.Middlewa
 
 	authed.GET("/files/:id", s.ServeFile)
 
+	authed.GET("/preferences", s.GetPreferences)
+	authed.PUT("/preferences", s.SavePreferences)
+
 	folders := authed.Group("/folders")
 	folders.GET("", s.ListFolders)
 	folders.POST("", s.CreateFolder)

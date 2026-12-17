@@ -8,7 +8,8 @@
     onPointerEnd,
     cancelDrawing
   } from './pointer';
-  import { strokePoints, quadPoints, pdfToScreen } from './render';
+  import { strokePoints, strokeOutline, quadPoints, pdfToScreen } from './render';
+  import { prefs } from '$lib/prefs.svelte';
   import type { HighlightData, StrokeData } from '$lib/types';
   import type { PageView } from '$lib/pdf/pdf';
   import { isDrawTool } from './types';
@@ -56,17 +57,27 @@
   {#each pageOps(store, pv.num) as op (op.id)}
     {#if op.kind === 'stroke'}
       {@const d = op.data as StrokeData}
-      <polyline
-        class="shape"
-        class:selected={store.selected === op.id}
-        points={strokePoints(pv, d)}
-        fill="none"
-        stroke={d.color}
-        stroke-width={d.width * pv.viewport.scale}
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        onpointerdown={(e) => { if (store.tool === 'select') { e.stopPropagation(); store.selected = op.id; } }}
-      />
+      {#if d.widths}
+        <path
+          class="shape"
+          class:selected={store.selected === op.id}
+          d={strokeOutline(pv, d)}
+          fill={d.color}
+          onpointerdown={(e) => { if (store.tool === 'select') { e.stopPropagation(); store.selected = op.id; } }}
+        />
+      {:else}
+        <polyline
+          class="shape"
+          class:selected={store.selected === op.id}
+          points={strokePoints(pv, d)}
+          fill="none"
+          stroke={d.color}
+          stroke-width={d.width * pv.viewport.scale}
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          onpointerdown={(e) => { if (store.tool === 'select') { e.stopPropagation(); store.selected = op.id; } }}
+        />
+      {/if}
     {:else if op.kind === 'highlight'}
       {@const d = op.data as HighlightData}
       {#each d.quads as q, qi (qi)}
@@ -83,14 +94,22 @@
   {/each}
 
   {#if store.drawing && store.drawing.page === pv.num && store.drawing.kind === 'pen'}
-    <polyline
-      points={strokePoints(pv, { points: store.drawing.points, color: store.penColor, width: store.penWidth })}
-      fill="none"
-      stroke={store.penColor}
-      stroke-width={store.penWidth * pv.viewport.scale}
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
+    {@const dd = store.drawing}
+    {#if dd.widths.length > 1}
+      <path
+        d={strokeOutline(pv, { points: dd.points, color: prefs.pen.color, width: prefs.pen.width, widths: dd.widths })}
+        fill={prefs.pen.color}
+      />
+    {:else}
+      <polyline
+        points={strokePoints(pv, { points: dd.points, color: prefs.pen.color, width: prefs.pen.width })}
+        fill="none"
+        stroke={prefs.pen.color}
+        stroke-width={prefs.pen.width * pv.viewport.scale}
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    {/if}
   {/if}
   {#if store.drawing && store.drawing.page === pv.num && store.drawing.kind === 'highlight'}
     {#each liveSelectionQuads(store, pv, store.drawing) as q, qi (qi)}

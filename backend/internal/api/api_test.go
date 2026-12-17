@@ -609,6 +609,47 @@ func TestDocumentPosition(t *testing.T) {
 	}
 }
 
+func TestPreferences(t *testing.T) {
+	_, r := setup(t) // alice
+
+	// no prefs yet -> empty object
+	rec := do(t, r, http.MethodGet, "/api/preferences", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get empty: %d", rec.Code)
+	}
+	if got := decode[models.UserPreference](t, rec); len(got.Data) == 0 || string(got.Data) != "{}" {
+		t.Fatalf("expected empty object, got %s", got.Data)
+	}
+
+	// save
+	rec = do(t, r, http.MethodPut, "/api/preferences", map[string]any{"data": map[string]any{"pen": map[string]any{"width": 2, "smoothing": 0.5}}}, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put: %d %s", rec.Code, rec.Body.String())
+	}
+	// upsert overwrites
+	rec = do(t, r, http.MethodPut, "/api/preferences", map[string]any{"data": map[string]any{"pen": map[string]any{"width": 3}}}, "application/json")
+	rec = do(t, r, http.MethodGet, "/api/preferences", nil, "")
+	got := decode[models.UserPreference](t, rec)
+	var data map[string]any
+	if err := json.Unmarshal(got.Data, &data); err != nil || data["pen"].(map[string]any)["width"] != 3.0 {
+		t.Fatalf("upsert wrong: %s", got.Data)
+	}
+
+	// invalid JSON rejected
+	rec = do(t, r, http.MethodPut, "/api/preferences", `{"data":`, "application/json")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for malformed body, got %d", rec.Code)
+	}
+
+	// other user cannot see alice's prefs
+	_, bobH := serverWithClaims(t, testCfg, testStore, "bob", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+	rec = do(t, bobH, http.MethodGet, "/api/preferences", nil, "")
+	bob := decode[models.UserPreference](t, rec)
+	if string(bob.Data) != "{}" {
+		t.Fatalf("bob should see empty prefs, got %s", bob.Data)
+	}
+}
+
 func TestOwnerIsolation(t *testing.T) {
 	_, r := setup(t) // alice (dev sub 0000...0001)
 	doc := uploadPDF(t, r, map[string]string{"title": "alice-doc"})

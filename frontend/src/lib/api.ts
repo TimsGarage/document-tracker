@@ -90,6 +90,17 @@ export function listDocuments(params: ListDocumentsParams = {}): Promise<Documen
 export const getDocument = (id: number): Promise<DocumentDto> =>
   request<DocumentDto>(`/api/documents/${id}`);
 
+// ---------- user preferences (cross-device pen/UI settings) ----------
+
+export const getPreferences = (): Promise<{ data: unknown }> => request('/api/preferences');
+
+export const savePreferences = (data: unknown): Promise<unknown> =>
+  request('/api/preferences', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ data })
+  });
+
 // ---------- reading position (cross-device scroll state) ----------
 
 export interface DocPosition {

@@ -3,6 +3,8 @@ import { charRectAt, selectionQuads, snapToText, type PdfPoint } from '$lib/pdf/
 import type { PageView } from '$lib/pdf/pdf';
 import { moveTwoFinger, pDist, centroid, startTwoFingerGesture, endPointer, applyPan } from './pinch';
 import { registerClick, replaceMultiClick, sendHighlight, sendStroke, clickQuad, eraseAt } from './ops';
+import { smoothInit, smoothStep, pointWidth } from './smoothing';
+import { prefs } from '$lib/prefs.svelte';
 import { recordCreate } from '$lib/history';
 import { uid } from '$lib/util';
 import { toPdf, pdfToScreen } from './render';
@@ -42,7 +44,14 @@ export function onPointerDown(store: EditorStore, pv: PageView, e: PointerEvent)
   }
   if (store.tool === 'pen') {
     if (!store.strokeId) store.strokeId = uid();
-    store.drawing = { kind: 'pen', page: pv.num, points: [[x, y]] };
+    const w = pointWidth(prefs.pen.width, e.pressure, 0, prefs.pen.pressure);
+    store.drawing = {
+      kind: 'pen',
+      page: pv.num,
+      points: [[x, y]],
+      widths: [w],
+      smooth: smoothInit([x, y], e.timeStamp)
+    };
   } else if (store.tool === 'highlight') {
     store.drawing = {
       kind: 'highlight',
@@ -87,7 +96,17 @@ export function onPointerMove(store: EditorStore, pv: PageView, e: PointerEvent)
     return;
   }
   if (drawing.kind === 'pen') {
-    drawing.points.push([x, y]);
+    // coalesced events: Apple Pencil delivers many samples per frame
+    const events = e.getCoalescedEvents?.() ?? [e];
+    for (const ev of events) {
+      const [px, py] = toPdf(store, pv, ev as PointerEvent);
+      const last = drawing.points[drawing.points.length - 1];
+      const dt = Math.max(1, ev.timeStamp - drawing.smooth.t);
+      const speed = Math.hypot(px - last[0], py - last[1]) / (dt / 1000);
+      const pt = prefs.pen.smoothing > 0 ? smoothStep(drawing.smooth, [px, py], ev.timeStamp, prefs.pen.smoothing) : [px, py];
+      drawing.points.push(pt as [number, number]);
+      drawing.widths.push(pointWidth(prefs.pen.width, ev.pressure, speed, prefs.pen.pressure));
+    }
     const now = Date.now();
     if (now - int.lastStrokeSent > 80) {
       int.lastStrokeSent = now;
