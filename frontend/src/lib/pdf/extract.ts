@@ -1,5 +1,5 @@
 import { PdfDoc } from './pdf';
-import type { PageText } from '$lib/api';
+import { uploadThumb, type PageText } from '$lib/api';
 
 /** cap pages we extract/OCR at upload time (huge PDFs stay fast) */
 export const MAX_EXTRACT_PAGES = 500;
@@ -42,25 +42,41 @@ export async function extractTextPages(file: File): Promise<PageText[]> {
   return out;
 }
 
-/** Render page 1 of a PDF file to a PNG blob (thumbnail). */
-export async function renderThumbnail(file: File): Promise<Blob> {
-  const buf = await file.arrayBuffer();
-  const url = URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }));
-  let pdf;
+/** Render page 1 of an already-stored document to a PNG blob and upload it. */
+export async function ensureThumbnail(docId: number): Promise<boolean> {
   try {
-    pdf = await PdfDoc.load(url);
+    const res = await fetch(`/api/files/${docId}`, { credentials: 'include' });
+    if (!res.ok) return false;
+    const blob = await renderThumbnailBlob(await res.blob());
+    await uploadThumb(docId, blob);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Render page 1 of a PDF blob to a PNG blob (thumbnail). */
+export async function renderThumbnailBlob(blob: Blob): Promise<Blob> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const pdf = await PdfDoc.load(url);
+    const page = await pdf.page(1);
+    const scale = 240 / page.getViewport({ scale: 1 }).width;
+    const vp = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = vp.width;
+    canvas.height = vp.height;
+    const ctx = canvas.getContext('2d')!;
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png')
+    );
   } finally {
     URL.revokeObjectURL(url);
   }
-  const page = await pdf.page(1);
-  const scale = 240 / page.getViewport({ scale: 1 }).width; // ~240px wide
-  const vp = page.getViewport({ scale });
-  const canvas = document.createElement('canvas');
-  canvas.width = vp.width;
-  canvas.height = vp.height;
-  const ctx = canvas.getContext('2d')!;
-  await page.render({ canvasContext: ctx, viewport: vp }).promise;
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png')
-  );
+}
+
+/** Render page 1 of a PDF file to a PNG blob (thumbnail). */
+export async function renderThumbnail(file: File): Promise<Blob> {
+  return renderThumbnailBlob(new Blob([await file.arrayBuffer()], { type: 'application/pdf' }));
 }

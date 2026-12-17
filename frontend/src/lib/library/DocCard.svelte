@@ -4,11 +4,15 @@
   import Button from '$lib/components/Button.svelte';
   import TagChip from '$lib/components/TagChip.svelte';
   import { fmtSize, fmtDate, type LibraryStore } from './store.svelte';
+  import { ensureThumbnail } from '$lib/pdf/extract';
   import type { DocumentDto } from '$lib/types';
 
   let { store, doc }: { store: LibraryStore; doc: DocumentDto } = $props();
 
   let thumbFailed = $state(false);
+  let thumbTried = false;
+  let thumbLoaded = $state(false);
+  let thumbSrc = $state(`/api/documents/${doc.id}/thumb`);
 </script>
 
 <div
@@ -34,10 +38,28 @@
   {#if !thumbFailed}
     <img
       class="thumb"
-      src="/api/documents/{doc.id}/thumb"
+      class:loaded={thumbLoaded}
+      src={thumbSrc}
       alt=""
       loading="lazy"
-      onerror={() => (thumbFailed = true)}
+      onload={() => (thumbLoaded = true)}
+      onerror={() => {
+        // no thumbnail stored (doc uploaded before thumbnails existed):
+        // render page 1 client-side, upload it, then show it
+        if (!thumbTried) {
+          thumbTried = true;
+          void ensureThumbnail(doc.id).then((ok) => {
+            if (ok) {
+              thumbSrc = `/api/documents/${doc.id}/thumb?v=${Date.now()}`;
+              thumbFailed = false;
+            } else {
+              thumbFailed = true;
+            }
+          });
+        } else {
+          thumbFailed = true;
+        }
+      }}
     />
   {:else}
     <Icon name="picture_as_pdf" size={34} />
@@ -98,7 +120,13 @@
     object-fit: cover;
     border-radius: 8px;
     border: 1px solid var(--border);
-    background: white;
+    background: var(--panel-2); /* dark placeholder: no white flash while loading */
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .doc-card .thumb.loaded {
+    opacity: 1;
   }
 
   .title {
