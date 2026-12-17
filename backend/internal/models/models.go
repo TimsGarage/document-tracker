@@ -63,6 +63,15 @@ type UserPreference struct {
 	UpdatedAt time.Time       `json:"updatedAt"`
 }
 
+// DocumentPage holds the extracted text of one page (for full-text search).
+// Pages with (near-)empty text are flagged Scanned — candidates for OCR.
+type DocumentPage struct {
+	DocID   uint64 `gorm:"primaryKey" json:"-"`
+	Page    int    `gorm:"primaryKey" json:"page"` // 1-based
+	Text    string `gorm:"type:text" json:"text"`
+	Scanned bool   `json:"scanned"` // no text layer — OCR candidate
+}
+
 // Annotation kinds stored in Annotation.Kind.
 const (
 	KindStroke    = "stroke"

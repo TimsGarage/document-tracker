@@ -51,7 +51,7 @@ func Open(cfg *config.Config) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open db: %w", err)
 	}
-	if err := db.AutoMigrate(&models.Folder{}, &models.Tag{}, &models.Document{}, &models.Annotation{}, &models.DocumentPosition{}, &models.UserPreference{}); err != nil {
+	if err := db.AutoMigrate(&models.Folder{}, &models.Tag{}, &models.Document{}, &models.Annotation{}, &models.DocumentPosition{}, &models.UserPreference{}, &models.DocumentPage{}); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	return &Store{DB: db, Cfg: cfg}, nil

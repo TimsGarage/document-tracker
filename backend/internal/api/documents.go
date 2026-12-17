@@ -233,12 +233,15 @@ func (s *Server) DeleteDocument(c *gin.Context) {
 	}
 	path := s.st.PDFPath(doc.FileName)
 	s.db.Where("doc_id = ?", id).Delete(&models.Annotation{})
+	s.db.Where("doc_id = ?", id).Delete(&models.DocumentPage{})
+	s.db.Where("doc_id = ? AND owner_id = ?", id, userID(c)).Delete(&models.DocumentPosition{})
 	s.db.Exec("DELETE FROM document_tags WHERE document_id = ?", id)
 	if err := s.db.Delete(&doc).Error; err != nil {
 		fail(c, http.StatusInternalServerError, "failed to delete document")
 		return
 	}
 	os.Remove(path) // best effort
+	os.Remove(s.thumbPath(id))
 	respond(c, http.StatusOK, gin.H{"deleted": id})
 }
 

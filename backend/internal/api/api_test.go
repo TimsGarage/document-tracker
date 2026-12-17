@@ -687,6 +687,92 @@ func TestPreferences(t *testing.T) {
 	}
 }
 
+func TestSearchAndTextAndThumb(t *testing.T) {
+	_, r := setup(t)
+	doc := uploadPDF(t, r, map[string]string{"title": "Searchable Paper"})
+	base := "/api/documents/" + itoa(doc.ID)
+
+	// store extracted page text
+	rec := do(t, r, http.MethodPut, base+"/text",
+		map[string]any{"pages": []map[string]any{
+			{"page": 1, "text": "hello world of linear algebra", "scanned": false},
+			{"page": 2, "text": "", "scanned": true},
+		}}, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save text: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// search finds page text and title
+	rec = do(t, r, http.MethodGet, "/api/search?q=linear", nil, "")
+	hits := decode[struct {
+		Hits []SearchHit `json:"hits"`
+	}](t, rec)
+	found := false
+	for _, h := range hits.Hits {
+		if h.Kind == "page" && h.DocID == doc.ID && h.Page == 1 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("page hit missing: %+v", hits.Hits)
+	}
+	rec = do(t, r, http.MethodGet, "/api/search?q=Searchable", nil, "")
+	hits = decode[struct {
+		Hits []SearchHit `json:"hits"`
+	}](t, rec)
+	if len(hits.Hits) == 0 || hits.Hits[0].Kind != "document" {
+		t.Fatalf("title hit missing: %+v", hits.Hits)
+	}
+	// empty query -> empty hits, 200
+	rec = do(t, r, http.MethodGet, "/api/search?q=", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("empty search: %d", rec.Code)
+	}
+
+	// thumbnail round-trip
+	png := []byte{0x89, 'P', 'N', 'G', 1, 2, 3}
+	req := httptest.NewRequest(http.MethodPost, base+"/thumb", bytes.NewReader(png))
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("save thumb: %d", rec.Code)
+	}
+	rec = do(t, r, http.MethodGet, base+"/thumb", nil, "")
+	if rec.Code != http.StatusOK || rec.Body.Bytes()[0] != 0x89 {
+		t.Fatalf("get thumb: %d", rec.Code)
+	}
+
+	// other user cannot search/read
+	_, bobH := serverWithClaims(t, testCfg, testStore, "bob", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+	rec = do(t, bobH, http.MethodGet, "/api/search?q=linear", nil, "")
+	hits = decode[struct {
+		Hits []SearchHit `json:"hits"`
+	}](t, rec)
+	if len(hits.Hits) != 0 {
+		t.Fatalf("bob should see no hits, got %+v", hits.Hits)
+	}
+	rec = do(t, bobH, http.MethodGet, base+"/thumb", nil, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("bob thumb should 404, got %d", rec.Code)
+	}
+
+	// deleting the doc removes pages + thumb
+	rec = do(t, r, http.MethodDelete, base, nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete: %d", rec.Code)
+	}
+	var cnt int64
+	testStore.DB.Model(&models.DocumentPage{}).Where("doc_id = ?", doc.ID).Count(&cnt)
+	if cnt != 0 {
+		t.Fatalf("pages not cleaned: %d", cnt)
+	}
+	rec = do(t, r, http.MethodGet, base+"/thumb", nil, "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("thumb should be gone after delete, got %d", rec.Code)
+	}
+}
+
 func TestOwnerIsolation(t *testing.T) {
 	_, r := setup(t) // alice (dev sub 0000...0001)
 	doc := uploadPDF(t, r, map[string]string{"title": "alice-doc"})
