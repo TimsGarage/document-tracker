@@ -13,6 +13,8 @@ export FRONTEND_URL ?= http://localhost:$(FRONTEND_PORT)
 # The frontend calls the API cross-origin with credentials: 'include'; browsers
 # reject credentialed requests when Access-Control-Allow-Origin is "*", so the
 # API must echo the exact frontend origin (same as docker-compose sets).
+# NOTE: exact origin only — opening the app via 127.0.0.1 instead of localhost
+# will fail CORS; use the same host name in the browser as here.
 export CORS_ORIGIN ?= http://localhost:$(FRONTEND_PORT)
 
 .PHONY: help dev dev-backend dev-frontend seed install test test-backend test-frontend check clean docker-up docker-down docker-example build-images fmt

@@ -169,6 +169,11 @@ cd backend && go run .          # :8080 on all interfaces, data in ./data
 cd frontend && npm install && npm run dev   # :5173, exposed on the LAN (--host)
 ```
 
+> Prefer `make dev` from the repo root: it also exports `FRONTEND_URL` and
+> `CORS_ORIGIN` for the frontend origin, which the backend needs for the login
+> redirect and credentialed CORS. Running `npm run dev` / `go run .` directly
+> skips those — set them yourself if you do.
+
 ### Test on your iPad against the laptop dev server (no homeserver needed)
 
 Yes — as long as the iPad and laptop are on the same network, you can test
