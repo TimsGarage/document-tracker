@@ -33,32 +33,41 @@ var seedFolders = []string{
 	"Reading list",
 }
 
-// docs maps a folder path ("" = unfiled) to document titles.
-var seedDocs = map[string][]string{
-	"":              {"Random Scan"},
-	"Work":          {"Quarterly Report"},
-	"Work/Invoices": {"Invoice 001", "Invoice 002"},
-	"Personal":      {"Rent Agreement"},
-	"Reading list":  {"Research Notes"},
+// seedDoc is one sample document: Pages == nil means a single-page PDF.
+type seedDoc struct {
+	Title  string
+	Folder string // "" = unfiled
+	Pages  []string
 }
 
-// seedMulti maps a folder path to multi-page sample documents (title + page titles).
-var seedMulti = map[string][]struct {
-	Title string
-	Pages []string
-}{
-	"Reading list": {
-		{
-			Title: "Technical Handbook (sample)",
-			Pages: []string{
-				"Chapter 1 - Introduction",
-				"Chapter 2 - Linear Algebra",
-				"Chapter 3 - Differential Equations",
-				"Chapter 4 - Probability",
-				"Chapter 5 - Worked Examples",
-			},
+var seedDocs = []seedDoc{
+	{Title: "Random Scan", Folder: ""},
+	{Title: "Quarterly Report", Folder: "Work"},
+	{Title: "Invoice 001", Folder: "Work/Invoices"},
+	{Title: "Invoice 002", Folder: "Work/Invoices"},
+	{Title: "Rent Agreement", Folder: "Personal"},
+	{Title: "Research Notes", Folder: "Reading list"},
+	{
+		Title:  "Technical Handbook (sample)",
+		Folder: "Reading list",
+		Pages: []string{
+			"Chapter 1 - Introduction",
+			"Chapter 2 - Linear Algebra",
+			"Chapter 3 - Differential Equations",
+			"Chapter 4 - Probability",
+			"Chapter 5 - Worked Examples",
 		},
 	},
+	{Title: "Big Book (1000 pages)", Folder: "Reading list", Pages: bigPages(1000)},
+}
+
+// bigPages generates n page titles for a large test document.
+func bigPages(n int) []string {
+	pages := make([]string, n)
+	for i := 0; i < n; i++ {
+		pages[i] = fmt.Sprintf("Page %d of %d — filler content for load testing", i+1, n)
+	}
+	return pages
 }
 
 func main() {
@@ -97,62 +106,36 @@ func main() {
 		folderIDs[path] = &id
 	}
 
-	for folderPath, titles := range seedDocs {
-		for _, title := range titles {
-			var count int64
-			db.Model(&models.Document{}).
-				Where("owner_id = ? AND title = ?", devUserSub, title).
-				Count(&count)
-			if count > 0 {
-				log.Printf("document %q already exists, skipping", title)
-				continue
-			}
-			pdf := makePDF(title, "Sample document seeded for local development.")
-			stored := uuid.NewString() + ".pdf"
-			if err := os.WriteFile(st.PDFPath(stored), pdf, 0o644); err != nil {
-				log.Fatalf("write pdf: %v", err)
-			}
-			doc := models.Document{
-				Title:    title,
-				FileName: stored,
-				Size:     int64(len(pdf)),
-				FolderID: folderIDs[folderPath],
-				OwnerID:  devUserSub,
-			}
-			if err := db.Create(&doc).Error; err != nil {
-				log.Fatalf("create document %q: %v", title, err)
-			}
-			log.Printf("seeded %q (%d bytes) in %q", title, len(pdf), folderPathOrUnfiled(folderPath))
+	for _, sd := range seedDocs {
+		var count int64
+		db.Model(&models.Document{}).
+			Where("owner_id = ? AND title = ?", devUserSub, sd.Title).
+			Count(&count)
+		if count > 0 {
+			log.Printf("document %q already exists, skipping", sd.Title)
+			continue
 		}
-	}
-
-	for folderPath, multis := range seedMulti {
-		for _, m := range multis {
-			var count int64
-			db.Model(&models.Document{}).
-				Where("owner_id = ? AND title = ?", devUserSub, m.Title).
-				Count(&count)
-			if count > 0 {
-				log.Printf("document %q already exists, skipping", m.Title)
-				continue
-			}
-			pdf := makeMultiPagePDF(m.Pages)
-			stored := uuid.NewString() + ".pdf"
-			if err := os.WriteFile(st.PDFPath(stored), pdf, 0o644); err != nil {
-				log.Fatalf("write pdf: %v", err)
-			}
-			doc := models.Document{
-				Title:    m.Title,
-				FileName: stored,
-				Size:     int64(len(pdf)),
-				FolderID: folderIDs[folderPath],
-				OwnerID:  devUserSub,
-			}
-			if err := db.Create(&doc).Error; err != nil {
-				log.Fatalf("create document %q: %v", m.Title, err)
-			}
-			log.Printf("seeded %q (%d pages, %d bytes) in %q", m.Title, len(m.Pages), len(pdf), folderPathOrUnfiled(folderPath))
+		var pdf []byte
+		if len(sd.Pages) > 1 {
+			pdf = makeMultiPagePDF(sd.Pages)
+		} else {
+			pdf = makePDF(sd.Title, "Sample document seeded for local development.")
 		}
+		stored := uuid.NewString() + ".pdf"
+		if err := os.WriteFile(st.PDFPath(stored), pdf, 0o644); err != nil {
+			log.Fatalf("write pdf: %v", err)
+		}
+		doc := models.Document{
+			Title:    sd.Title,
+			FileName: stored,
+			Size:     int64(len(pdf)),
+			FolderID: folderIDs[sd.Folder],
+			OwnerID:  devUserSub,
+		}
+		if err := db.Create(&doc).Error; err != nil {
+			log.Fatalf("create document %q: %v", sd.Title, err)
+		}
+		log.Printf("seeded %q (%d pages, %d bytes) in %q", sd.Title, max(1, len(sd.Pages)), len(pdf), folderPathOrUnfiled(sd.Folder))
 	}
 	fmt.Println("seed done")
 }
