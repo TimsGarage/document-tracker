@@ -10,7 +10,8 @@
     loadViewState,
     applyViewState,
     persistViewState,
-    schedulePersistView
+    schedulePersistView,
+    gotoPage
   } from '$lib/editor/view';
   import { undo, deleteSelected } from '$lib/editor/ops';
   import { canvasContentStyle } from '$lib/gestures';
@@ -77,10 +78,18 @@
       store.error = e instanceof Error ? e.message : String(e);
       return;
     }
-    if (savedView) {
+    // deep link ?page=N (from search results) wins over the saved position —
+    // otherwise the saved-position restore would scroll back after the jump
+    const pageParam = Number($page.url.searchParams.get('page'));
+    const hasPageParam = pageParam >= 1 && pageParam <= store.pages.length;
+    if (savedView && !hasPageParam) {
       store.int.maxScrollTop = savedView.scrollTop;
       store.int.savedTop = savedView.scrollTop;
       applyViewState(store, savedView);
+    }
+    if (hasPageParam) {
+      store.currentPage = pageParam;
+      gotoPage(store);
     }
     connectSync(store);
     window.addEventListener('keydown', onKey);

@@ -23,6 +23,8 @@
   },
   "dependencies": {
     "@timsgarage/svelte-auth": "^0.1.0",
-    "pdfjs-dist": "^4.10.38"
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38",
+    "tesseract.js": "^7.0.0"
   }
 }

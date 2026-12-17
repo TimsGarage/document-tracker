@@ -4,9 +4,14 @@
   import ToolButton from '$lib/components/ToolButton.svelte';
   import ToolGroup from '$lib/components/ToolGroup.svelte';
   import { zoomBy, gotoPage } from './view';
+  import { exportAnnotationsJson, importAnnotationsJson, exportPdfBurnIn, ocrScannedPages } from './export';
   import type { EditorStore } from './store.svelte';
 
   let { store }: { store: EditorStore } = $props();
+
+  let importInput: HTMLInputElement;
+  let ocrBusy = $state(false);
+  let ocrProgress = $state('');
 </script>
 
 <header class="app-header">
@@ -39,6 +44,38 @@
     <span class="status-dot {store.status}"></span>
     {store.status === 'live' ? `${store.presence} online` : store.status}
   </span>
+
+  <span class="sep"></span>
+  <ToolGroup label="Export / import / OCR">
+    <ToolButton icon="download" title="Export annotations as JSON" onclick={() => exportAnnotationsJson(store)} />
+    <ToolButton icon="upload" title="Import annotations from JSON" onclick={() => importInput.click()} />
+    <ToolButton icon="picture_as_pdf" title="Export PDF with annotations burned in" onclick={() => void exportPdfBurnIn(store)} />
+    <ToolButton
+      icon="document_scanner"
+      title="OCR scanned pages (pages without a text layer)"
+      onclick={() => {
+        if (ocrBusy) return;
+        ocrBusy = true;
+        ocrProgress = 'detecting scans…';
+        void ocrScannedPages(store, (d, t) => (ocrProgress = `OCR ${d}/${t}`))
+          .then((n) => (ocrProgress = n ? `OCR done: ${n} page(s) indexed` : 'no scanned pages'))
+          .catch(() => (ocrProgress = 'OCR failed'))
+          .finally(() => { ocrBusy = false; setTimeout(() => (ocrProgress = ''), 4000); });
+      }}
+    />
+    {#if ocrProgress}<span class="zoom-label">{ocrProgress}</span>{/if}
+  </ToolGroup>
+  <input
+    bind:this={importInput}
+    type="file"
+    accept="application/json"
+    style="display:none"
+    onchange={(e) => {
+      const f = e.currentTarget.files?.[0];
+      if (f) void importAnnotationsJson(store, f);
+      e.currentTarget.value = '';
+    }}
+  />
 </header>
 
 <style>
