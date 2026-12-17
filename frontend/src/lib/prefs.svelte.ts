@@ -56,13 +56,16 @@ export async function loadPrefs(): Promise<void> {
 /** Debounced save after a settings change; no-ops when nothing changed. */
 export function scheduleSavePrefs(): void {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const data = { pen: prefs.pen };
-    const json = JSON.stringify(data);
-    if (json === lastSaved) return;
-    // only mark as saved on success, so a failed PUT is retried on next change
-    void api.savePreferences(data).then(() => {
-      lastSaved = json;
-    }).catch(() => {});
-  }, 800);
+  saveTimer = setTimeout(() => flushPrefs(), 800);
+}
+
+/** Save immediately if there are unsaved changes (used on pagehide). */
+export function flushPrefs(): void {
+  clearTimeout(saveTimer);
+  const data = { pen: prefs.pen };
+  const json = JSON.stringify(data);
+  if (json === lastSaved) return;
+  void api.savePreferences(data).then(() => {
+    lastSaved = json;
+  }).catch(() => {});
 }

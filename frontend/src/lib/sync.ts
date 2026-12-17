@@ -71,6 +71,8 @@ interface PendingEntry {
 }
 
 const POLL_INTERVAL_MS = 2000;
+/** max queued ops while offline; oldest are dropped beyond this */
+const MAX_PENDING = 500;
 
 /**
  * DocSync keeps a local OpMap in sync with the backend over one WebSocket.
@@ -89,6 +91,7 @@ export class DocSync {
   private retryMs = 500;
   private pending = new Map<string, PendingEntry>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   readonly clientId: string = uid();
 
   constructor(
@@ -130,7 +133,7 @@ export class DocSync {
       this.startPoll();
       const delay = this.retryMs;
       this.retryMs = Math.min(this.retryMs * 2, 5000);
-      setTimeout(() => this.open(), delay);
+      this.retryTimer = setTimeout(() => this.open(), delay);
     };
     ws.onerror = () => {
       // onclose follows; nothing else to do
@@ -173,7 +176,15 @@ export class DocSync {
         this.handlers.onPresence(msg.count ?? 0);
         break;
       default:
-        break; // welcome / pong / error
+        break; // welcome / pong
+      case 'error':
+        // server rejected an op (validation/size): roll back the optimistic local copy
+        if (msg.id) {
+          this.pending.delete(msg.id);
+          this.ops = applyDelete(this.ops, msg.id);
+          this.handlers.onOps(this.ops);
+        }
+        break;
     }
   }
 
@@ -193,7 +204,13 @@ export class DocSync {
     this.ops = applyOp(this.ops, full);
     this.handlers.onOps(this.ops);
     if (this.ws && this.ws.readyState === 1) this.send({ type: 'op', op: full });
-    else this.pending.set(full.id, { op: full });
+    else {
+      this.pending.set(full.id, { op: full });
+      if (this.pending.size > MAX_PENDING) {
+        const oldest = this.pending.keys().next().value;
+        if (oldest) this.pending.delete(oldest);
+      }
+    }
   }
 
   /** Delete an annotation by id. */
@@ -201,7 +218,13 @@ export class DocSync {
     this.ops = applyDelete(this.ops, id);
     this.handlers.onOps(this.ops);
     if (this.ws && this.ws.readyState === 1) this.send({ type: 'delete', id });
-    else this.pending.set(id, { deleted: true });
+    else {
+      this.pending.set(id, { deleted: true });
+      if (this.pending.size > MAX_PENDING) {
+        const oldest = this.pending.keys().next().value;
+        if (oldest) this.pending.delete(oldest);
+      }
+    }
   }
 
   // ---------- REST polling fallback (used while the WebSocket is down) ----------
@@ -247,6 +270,10 @@ export class DocSync {
   close(): void {
     this.closed = true;
     this.stopPoll();
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
     this.ws?.close();
     this.ws = null;
   }

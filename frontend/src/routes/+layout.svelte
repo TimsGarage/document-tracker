@@ -4,7 +4,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { auth } from '$lib/auth.svelte';
-  import { loadPrefs } from '$lib/prefs.svelte';
+  import { loadPrefs, flushPrefs } from '$lib/prefs.svelte';
 
   let { children }: { children: Snippet } = $props();
 
@@ -13,6 +13,8 @@
   onMount(() => {
     void auth.init();
     void loadPrefs();
+    window.addEventListener('pagehide', flushPrefs);
+    return () => window.removeEventListener('pagehide', flushPrefs);
   });
 
   $effect(() => {

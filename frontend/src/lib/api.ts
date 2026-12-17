@@ -40,7 +40,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit & { noRedirect?: boolean }): Promise<T> {
   const headers = new Headers(init?.headers);
   const method = (init?.method ?? 'GET').toUpperCase();
   // Cookie session: the HttpOnly cookie is sent automatically; mutations
@@ -51,7 +51,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(apiBase() + path, { ...init, headers, credentials: 'include' });
   if (res.status === 401) {
     // Session missing/expired/invalid — restart the login flow via the backend.
-    if (typeof window !== 'undefined') {
+    // Background fetches (sync polling) must not redirect the page mid-session.
+    if (typeof window !== 'undefined' && !init?.noRedirect) {
       const returnTo = window.location.href;
       window.location.assign(`${apiBase()}/auth/login?return_to=${encodeURIComponent(returnTo)}`);
     }
@@ -160,19 +161,21 @@ export const detachTag = (docId: number, tagId: number): Promise<DocumentDto> =>
   request<DocumentDto>(`/api/documents/${docId}/tags/${tagId}`, { method: 'DELETE' });
 
 export const listAnnotations = (docId: number): Promise<AnnotationOp[]> =>
-  request<AnnotationOp[]>(`/api/documents/${docId}/annotations`);
+  request<AnnotationOp[]>(`/api/documents/${docId}/annotations`, { noRedirect: true });
 
 /** Bulk upsert (REST fallback when the WebSocket is unavailable). */
 export const upsertAnnotations = (docId: number, ops: AnnotationOp[]): Promise<AnnotationOp[]> =>
   request<AnnotationOp[]>(`/api/documents/${docId}/annotations`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(ops)
+    body: JSON.stringify(ops),
+    noRedirect: true
   });
 
 export const deleteAnnotation = (docId: number, id: string): Promise<void> =>
   request<void>(`/api/documents/${docId}/annotations/${encodeURIComponent(id)}`, {
-    method: 'DELETE'
+    method: 'DELETE',
+    noRedirect: true
   });
 
 /** Direct URL of the stored PDF (for pdf.js). */
