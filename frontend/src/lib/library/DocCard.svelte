@@ -118,6 +118,7 @@
     width: 100%;
     height: 110px;
     object-fit: cover;
+    object-position: top; /* show the top of the page, not the blank middle */
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--panel-2); /* dark placeholder: no white flash while loading */

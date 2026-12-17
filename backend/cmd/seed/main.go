@@ -153,8 +153,17 @@ func makePDF(lines ...string) []byte {
 	var content bytes.Buffer
 	content.WriteString("BT /F1 20 Tf 72 720 Td ")
 	content.WriteString("(" + esc(lines[0]) + ") Tj /F1 12 Tf")
-	for _, ln := range lines[1:] {
-		content.WriteString(fmt.Sprintf(" 0 -24 Td (%s) Tj", esc(ln)))
+	// pad with body lines so the page (and its thumbnail) visibly has text
+	for i := 0; i < 12; i++ {
+		ln := fmt.Sprintf("Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod %d.", i)
+		if i < len(lines)-1 {
+			ln = lines[i+1]
+		}
+		gap := 18
+		if i == 0 {
+			gap = 26
+		}
+		content.WriteString(fmt.Sprintf(" 0 -%d Td (%s) Tj", gap, esc(ln)))
 	}
 	content.WriteString(" ET")
 
@@ -209,8 +218,15 @@ func makeMultiPagePDF(titles []string) []byte {
 		obj(pageID, fmt.Sprintf(
 			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>",
 			contentID))
-		content := fmt.Sprintf("BT /F1 22 Tf 72 720 Td (%s) Tj /F1 12 Tf 0 -30 Td (Sample page %d of %d — seeded for local development.) Tj ET",
-			esc(title), i+1, n)
+		// several body lines so thumbnails visibly contain text
+		var sb strings.Builder
+		sb.WriteString(fmt.Sprintf("BT /F1 22 Tf 72 720 Td (%s) Tj /F1 12 Tf", esc(title)))
+		sb.WriteString(fmt.Sprintf(" 0 -30 Td (Sample page %d of %d — seeded for local development.) Tj", i+1, n))
+		for j := 0; j < 10; j++ {
+			sb.WriteString(fmt.Sprintf(" 0 -18 Td (Lorem ipsum dolor sit amet, consectetur adipiscing elit %d.%d.) Tj", i, j))
+		}
+		sb.WriteString(" ET")
+		content := sb.String()
 		obj(contentID, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content))
 	}
 	xref := b.Len()
