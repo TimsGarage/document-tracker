@@ -175,6 +175,7 @@ func (s *Server) HandleWS(c *gin.Context) {
 	if err != nil {
 		return // upgrade already wrote an error response
 	}
+	conn.SetReadLimit(sync.MaxEnvelopeBytes) // reject oversized client messages
 
 	client := sync.NewClient(conn)
 	s.hub.Register(docID, client)

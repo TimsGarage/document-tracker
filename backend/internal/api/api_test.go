@@ -577,7 +577,7 @@ func TestDocumentPosition(t *testing.T) {
 		t.Fatalf("bad saved position: %+v", got)
 	}
 
-	// upsert overwrites
+	// upsert: deeper scroll wins (cross-device), zoom always overwritten
 	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 5000, "scrollLeft": 0, "zoom": 1}, "application/json")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("upsert: %d %s", rec.Code, rec.Body.String())
@@ -585,11 +585,38 @@ func TestDocumentPosition(t *testing.T) {
 	rec = do(t, r, http.MethodGet, path, nil, "")
 	got = decode[models.DocumentPosition](t, rec)
 	if got.ScrollTop != 5000 || got.Zoom != 1 {
-		t.Fatalf("upsert did not overwrite: %+v", got)
+		t.Fatalf("upsert wrong: %+v", got)
+	}
+	// a shallower save must NOT drag the stored position back up
+	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 10, "scrollLeft": 0, "zoom": 2}, "application/json")
+	rec = do(t, r, http.MethodGet, path, nil, "")
+	got = decode[models.DocumentPosition](t, rec)
+	if got.ScrollTop != 5000 || got.Zoom != 2 {
+		t.Fatalf("deepest-wins violated: %+v", got)
 	}
 
-	// invalid values are sanitized, not rejected
-	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": -5, "scrollLeft": -1, "zoom": 999}, "application/json")
+	// reset bypasses deepest-wins (user scrolled back to top to re-read)
+	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 0, "scrollLeft": 0, "zoom": 1, "reset": true}, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reset: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = do(t, r, http.MethodGet, path, nil, "")
+	got = decode[models.DocumentPosition](t, rec)
+	if got.ScrollTop != 0 {
+		t.Fatalf("reset did not clear position: %+v", got)
+	}
+	// and deepest-wins resumes afterwards
+	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 9000, "zoom": 1}, "application/json")
+	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 100, "zoom": 1}, "application/json")
+	rec = do(t, r, http.MethodGet, path, nil, "")
+	got = decode[models.DocumentPosition](t, rec)
+	if got.ScrollTop != 9000 {
+		t.Fatalf("deepest-wins after reset violated: %+v", got)
+	}
+
+	// invalid values are sanitized, not rejected (fresh doc to test clamping)
+	doc2 := uploadPDF(t, r, map[string]string{"title": "pos-doc-2"})
+	rec = do(t, r, http.MethodPut, "/api/documents/"+itoa(doc2.ID)+"/position", map[string]any{"scrollTop": -5, "scrollLeft": -1, "zoom": 999}, "application/json")
 	got = decode[models.DocumentPosition](t, rec)
 	if got.ScrollTop != 0 || got.ScrollLeft != 0 || got.Zoom != 1 {
 		t.Fatalf("expected sanitized position, got %+v", got)
@@ -612,13 +639,16 @@ func TestDocumentPosition(t *testing.T) {
 func TestPreferences(t *testing.T) {
 	_, r := setup(t) // alice
 
-	// no prefs yet -> empty object
+	// no prefs yet -> 200 with data: null (consistent shape)
 	rec := do(t, r, http.MethodGet, "/api/preferences", nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("get empty: %d", rec.Code)
 	}
-	if got := decode[models.UserPreference](t, rec); len(got.Data) == 0 || string(got.Data) != "{}" {
-		t.Fatalf("expected empty object, got %s", got.Data)
+	var empty struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &empty); err != nil || string(empty.Data) != "null" {
+		t.Fatalf("expected data:null, got %s", rec.Body.String())
 	}
 
 	// save
@@ -629,7 +659,12 @@ func TestPreferences(t *testing.T) {
 	// upsert overwrites
 	rec = do(t, r, http.MethodPut, "/api/preferences", map[string]any{"data": map[string]any{"pen": map[string]any{"width": 3}}}, "application/json")
 	rec = do(t, r, http.MethodGet, "/api/preferences", nil, "")
-	got := decode[models.UserPreference](t, rec)
+	var got struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
 	var data map[string]any
 	if err := json.Unmarshal(got.Data, &data); err != nil || data["pen"].(map[string]any)["width"] != 3.0 {
 		t.Fatalf("upsert wrong: %s", got.Data)
@@ -644,9 +679,11 @@ func TestPreferences(t *testing.T) {
 	// other user cannot see alice's prefs
 	_, bobH := serverWithClaims(t, testCfg, testStore, "bob", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
 	rec = do(t, bobH, http.MethodGet, "/api/preferences", nil, "")
-	bob := decode[models.UserPreference](t, rec)
-	if string(bob.Data) != "{}" {
-		t.Fatalf("bob should see empty prefs, got %s", bob.Data)
+	var bob struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &bob); err != nil || string(bob.Data) != "null" {
+		t.Fatalf("bob should see data:null, got %s", rec.Body.String())
 	}
 }
 

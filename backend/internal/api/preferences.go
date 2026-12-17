@@ -11,15 +11,15 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// GetPreferences handles GET /api/preferences — the user's stored UI prefs,
-// or an empty object when none were saved yet.
+// GetPreferences handles GET /api/preferences — always 200 with a consistent
+// shape: {"data": <blob>} or {"data": null} when nothing was saved yet.
 func (s *Server) GetPreferences(c *gin.Context) {
 	var p models.UserPreference
 	if err := s.db.Where("owner_id = ?", userID(c)).First(&p).Error; err != nil {
-		respond(c, http.StatusOK, gin.H{"data": gin.H{}})
+		respond(c, http.StatusOK, gin.H{"data": nil})
 		return
 	}
-	respond(c, http.StatusOK, p)
+	respond(c, http.StatusOK, gin.H{"data": p.Data})
 }
 
 // SavePreferences handles PUT /api/preferences — upserts the prefs blob.
@@ -33,6 +33,10 @@ func (s *Server) SavePreferences(c *gin.Context) {
 	}
 	if !json.Valid(in.Data) || len(in.Data) == 0 {
 		fail(c, http.StatusBadRequest, "data must be a valid JSON value")
+		return
+	}
+	if len(in.Data) > 64<<10 {
+		fail(c, http.StatusRequestEntityTooLarge, "preferences blob too large (max 64 KiB)")
 		return
 	}
 	p := models.UserPreference{

@@ -12,6 +12,10 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+// MaxEnvelopeBytes caps WS messages in both directions (a huge stroke op can
+// otherwise produce multi-MB frames that stall every client in the room).
+const MaxEnvelopeBytes = 256 << 10
+
 // Envelope is the WebSocket message envelope used in both directions.
 type Envelope struct {
 	Type     string              `json:"type"` // welcome|snapshot|op|delete|presence|pong|error
@@ -47,8 +51,8 @@ func (c *Client) writePump() {
 // Send queues an envelope for delivery (never blocks the caller).
 func (c *Client) Send(env Envelope) {
 	data, err := json.Marshal(env)
-	if err != nil {
-		return
+	if err != nil || len(data) > MaxEnvelopeBytes {
+		return // drop oversized envelopes instead of stalling the room
 	}
 	select {
 	case c.send <- data:

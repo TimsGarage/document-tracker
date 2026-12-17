@@ -39,7 +39,7 @@ func Load() *Config {
 		DataDir:          getenv("DATA_DIR", "./data"),
 		DBDriver:         getenv("DB_DRIVER", "sqlite"),
 		DatabaseURL:      os.Getenv("DATABASE_URL"),
-		CORSOrigin:       getenv("CORS_ORIGIN", "*"),
+		CORSOrigin:       strings.TrimRight(getenv("CORS_ORIGIN", "*"), "/"),
 		TapuIssuerURL:    os.Getenv("TAPU_ISSUER_URL"),
 		TapuAudience:     os.Getenv("TAPU_AUDIENCE"),
 		TapuDevMode:      getenv("TAPU_DEV_MODE", "") == "true" || os.Getenv("TAPU_ISSUER_URL") == "",
