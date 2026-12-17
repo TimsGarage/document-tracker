@@ -33,7 +33,11 @@ export function hitTestOp(op: AnnotationOp, p: PdfPoint, tol = ERASE_TOLERANCE):
     const d = op.data as StrokeData;
     const pts = d.points;
     if (!pts.length) return false;
-    const maxW = d.widths ? Math.max(...d.widths) : d.width;
+    // loop instead of Math.max(...widths): spread overflows the call stack on very long strokes
+    let maxW = d.width;
+    if (d.widths) {
+      for (const w of d.widths) if (w > maxW) maxW = w;
+    }
     if (pts.length === 1) return Math.hypot(p.x - pts[0][0], p.y - pts[0][1]) <= Math.max(tol, maxW / 2);
     const hitTol = Math.max(tol, maxW / 2);
     for (let i = 1; i < pts.length; i++) {

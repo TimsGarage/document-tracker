@@ -1,6 +1,6 @@
 import type { OpMap } from "$lib/sync";
 import type { PageView, PdfDoc } from "$lib/pdf/pdf";
-import type { DocumentDto } from "$lib/types";
+import type { AnnotationOp, DocumentDto } from "$lib/types";
 import type { HistoryEntry } from "$lib/history";
 import type { SyncStatus } from "$lib/sync";
 import type { Drawing, EditorInternal, TbMode, TextDraft, Tool } from "./types";
@@ -25,8 +25,6 @@ export class EditorStore {
 
 	// tools
 	tool = $state<Tool>("pen");
-	penColor = $state("#8b25eb");
-	penWidth = $state(1);
 	hlColor = $state("#946ff7cc");
 	textColor = $state("#111827");
 
@@ -34,7 +32,7 @@ export class EditorStore {
 	ops = $state<OpMap>(new Map());
 	/** ops grouped by page, rebuilt once per ops change (not per page render) */
 	opsByPage = $derived.by(() => {
-		const m = new Map<number, typeof this.ops extends Map<string, infer V> ? V[] : never>();
+		const m = new Map<number, AnnotationOp[]>();
 		for (const op of this.ops.values()) {
 			const list = m.get(op.page);
 			if (list) list.push(op);
@@ -57,6 +55,8 @@ export class EditorStore {
 	// page tracking
 	currentPage = $state(1);
 	pageInput = $state(1);
+	/** bumped on every scroll frame — makes non-reactive scrollTop readable in deriveds */
+	scrollTick = $state(0);
 
 	/** cumulative top offset of each page (pages stack flush, no gap) — lets
 	 *  scroll/page math work without every page being mounted in the DOM */
@@ -70,22 +70,32 @@ export class EditorStore {
 		return tops;
 	});
 
-	/** pages near the current one — only these are mounted (huge PDFs) */
-	visiblePages = $derived(
-		this.pages.filter((pv) => Math.abs(pv.num - this.currentPage) <= 3)
-	);
+	/** pages near the current one — only these are mounted (huge PDFs).
+	 *  Window is ±4 (one page of hysteresis so the edge doesn't remount every
+	 *  page crossing) and ±8 while a programmatic jump is scrolling. */
+	visiblePages = $derived.by(() => {
+		const wide = Date.now() < this.int.scrollingUntil ? 8 : 4;
+		const cur = this.currentPage;
+		return this.pages.filter((pv) => Math.abs(pv.num - cur) <= wide);
+	});
+
+	/** top offset of page n (1-based) in scroll content, incl. measured gap */
+	topOf(n: number): number {
+		// the measured gap is in rendered px at pageGapZoom; rescale on zoom change
+		const gap = this.int.pageGapZoom > 0 ? (this.int.pageGap * this.renderedZoom) / this.int.pageGapZoom : 0;
+		return (this.pageTops[n - 1] ?? 0) + gap * (n - 1);
+	}
 
 	/** spacer heights above/below the mounted window so total scroll height
 	 *  stays correct with only visiblePages in the DOM */
 	visibleWindow = $derived.by(() => {
 		const vis = this.visiblePages;
 		if (!vis.length || !this.pages.length) return { topPad: 0, bottomPad: 0 };
+		const n = this.pages.length;
 		const first = vis[0].num;
 		const last = vis[vis.length - 1].num;
-		const lastPv = this.pages[this.pages.length - 1];
-		const total = this.pageTops[this.pages.length - 1] + lastPv.height;
-		const bottom = this.pageTops[last - 1] + vis[vis.length - 1].height;
-		return { topPad: this.pageTops[first - 1], bottomPad: total - bottom };
+		const total = this.topOf(n) + this.pages[n - 1].height;
+		return { topPad: this.topOf(first), bottomPad: total - (this.topOf(last) + vis[vis.length - 1].height) };
 	});
 
 	// margin notes: per page, which side strips are open ('left'/'right'/'both')
@@ -129,7 +139,14 @@ export class EditorStore {
 		lastStrokeSent: 0,
 		zoomTimer: undefined,
 		viewSaveTimer: undefined,
+		rendering: new Set(),
+		pageGap: 0,
+		pageGapZoom: 0,
 		maxScrollTop: 0,
+		savedTop: 0,
+		resetPending: false,
+		painted: new Map(),
+		scrollingUntil: 0,
 		scrollRaf: false,
 		erasing: false
 	};

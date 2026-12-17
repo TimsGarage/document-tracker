@@ -79,6 +79,7 @@
     }
     if (savedView) {
       store.int.maxScrollTop = savedView.scrollTop;
+      store.int.savedTop = savedView.scrollTop;
       applyViewState(store, savedView);
     }
     connectSync(store);
@@ -89,7 +90,7 @@
     disconnectSync(store);
     clearTimeout(store.int.zoomTimer);
     clearTimeout(store.int.viewSaveTimer);
-    persistViewState(store, true); // keepalive: survives page unload/navigation
+    persistViewState(store, true, store.int.resetPending); // keepalive: survives page unload/navigation
     window.removeEventListener('keydown', onKey);
   });
 </script>

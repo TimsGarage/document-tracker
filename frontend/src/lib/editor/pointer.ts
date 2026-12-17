@@ -43,6 +43,7 @@ export function onPointerDown(store: EditorStore, pv: PageView, e: PointerEvent)
     return;
   }
   if (store.tool === 'pen') {
+    if (store.drawing) return; // one stroke at a time; a second pointer would corrupt the filter state
     if (!store.strokeId) store.strokeId = uid();
     const w = pointWidth(prefs.pen.width, e.pressure, 0, prefs.pen.pressure);
     store.drawing = {
@@ -100,15 +101,17 @@ export function onPointerMove(store: EditorStore, pv: PageView, e: PointerEvent)
     const events = e.getCoalescedEvents?.() ?? [e];
     for (const ev of events) {
       const [px, py] = toPdf(store, pv, ev as PointerEvent);
-      const last = drawing.points[drawing.points.length - 1];
+      // speed from RAW points (smooth.x/y hold the last raw sample), not the filtered ones
       const dt = Math.max(1, ev.timeStamp - drawing.smooth.t);
-      const speed = Math.hypot(px - last[0], py - last[1]) / (dt / 1000);
+      const speed = Math.hypot(px - drawing.smooth.x, py - drawing.smooth.y) / (dt / 1000);
       const pt = prefs.pen.smoothing > 0 ? smoothStep(drawing.smooth, [px, py], ev.timeStamp, prefs.pen.smoothing) : [px, py];
       drawing.points.push(pt as [number, number]);
       drawing.widths.push(pointWidth(prefs.pen.width, ev.pressure, speed, prefs.pen.pressure));
     }
     const now = Date.now();
-    if (now - int.lastStrokeSent > 80) {
+    // adaptive throttle: long strokes send huge payloads, back off as they grow
+    const interval = drawing.points.length > 2000 ? 500 : 80;
+    if (now - int.lastStrokeSent > interval) {
       int.lastStrokeSent = now;
       sendStroke(store);
     }

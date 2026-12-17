@@ -176,7 +176,8 @@
 			<span>Smoothing</span>
 			<input
 				type="range" min="0" max="1" step="0.05"
-				bind:value={prefs.pen.smoothing}
+				value={prefs.pen.smoothing}
+				oninput={(e) => (prefs.pen.smoothing = Number(e.currentTarget.value))}
 			/>
 		</label>
 		<label class="row">
@@ -285,6 +286,8 @@
 		left: 50%;
 		transform: translateX(-50%);
 		max-width: calc(100vw - 20px);
+		max-height: 60vh;
+		overflow-y: auto;
 		display: flex;
 		flex-direction: column;
 		gap: 8px;

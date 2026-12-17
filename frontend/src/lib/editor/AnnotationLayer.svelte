@@ -8,7 +8,7 @@
     onPointerEnd,
     cancelDrawing
   } from './pointer';
-  import { strokePoints, strokeOutline, quadPoints, pdfToScreen } from './render';
+  import { strokePoints, strokeOutline, quadPoints, pdfToScreen, opScreenBBox } from './render';
   import { prefs } from '$lib/prefs.svelte';
   import type { HighlightData, StrokeData } from '$lib/types';
   import type { PageView } from '$lib/pdf/pdf';
@@ -23,6 +23,24 @@
   }: { store: EditorStore; pv: PageView; lw?: number; rw?: number } = $props();
 
   const isDrawMode = $derived(isDrawTool(store.tool));
+
+  // cull ops that are entirely outside the visible band of this page (huge
+  // note-heavy pages would otherwise render hundreds of off-screen strokes)
+  const visibleOps = $derived.by(() => {
+    void store.scrollTick; // re-cull on every scroll frame (scrollTop is not reactive)
+    const el = store.scrollEl;
+    const ops = pageOps(store, pv.num);
+    // no culling in select/eraser: culled strokes must stay clickable/erasable
+    if (!el || store.tool === 'select' || store.tool === 'eraser') return ops;
+    const top = store.topOf(pv.num);
+    const s = store.cssScale;
+    const lo = el.scrollTop / s - top - 40;
+    const hi = (el.scrollTop + el.clientHeight) / s - top + 40;
+    return ops.filter((op) => {
+      const [, minY, , maxY] = opScreenBBox(pv, op);
+      return maxY >= lo && minY <= hi;
+    });
+  });
   // the overlay spans the margin note strips too, so strokes with x outside
   // the page rect render (and can be drawn) there; toPdf() maps them back
   const overlayW = $derived(pv.width + lw + rw);
@@ -54,7 +72,7 @@
     {/if}
   {/if}
 
-  {#each pageOps(store, pv.num) as op (op.id)}
+  {#each visibleOps as op (op.id)}
     {#if op.kind === 'stroke'}
       {@const d = op.data as StrokeData}
       {#if d.widths}

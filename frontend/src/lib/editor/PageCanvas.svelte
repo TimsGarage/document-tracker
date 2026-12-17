@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import AnnotationLayer from './AnnotationLayer.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { pageOps, submitTextDraft } from './ops';
+  import { renderOnce } from './document';
+  import { measurePageGap } from './view';
   import { pdfToScreen } from './render';
   import type { StrokeData, TextData } from '$lib/types';
   import type { PageView } from '$lib/pdf/pdf';
@@ -34,13 +37,27 @@
 
   const sides = $derived(store.noteSides[pv.num]);
   // strips open when toggled, or automatically when the page already has margin notes
-  const lw = $derived(sides === 'left' || sides === 'both' || (!sides && hasLeftNotes) ? NOTE_W_LEFT : 0);
-  const rw = $derived(sides === 'right' || sides === 'both' || (!sides && hasRightNotes) ? NOTE_W_RIGHT : 0);
+  const stripW = $derived.by(() => {
+    const w = { left: 0, right: 0 };
+    if (sides === 'left' || sides === 'both' || (!sides && hasLeftNotes)) w.left = NOTE_W_LEFT;
+    if (sides === 'right' || sides === 'both' || (!sides && hasRightNotes)) w.right = NOTE_W_RIGHT;
+    return w;
+  });
+  const lw = $derived(stripW.left);
+  const rw = $derived(stripW.right);
 
   // only mounted (visible) pages pay for text extraction; re-run when the
   // page view object is rebuilt (zoom change)
   $effect(() => {
     void pv.ensureText();
+  });
+
+  // windowing unmounts offscreen pages; when a page remounts its canvas is a
+  // fresh blank element — repaint it (rerender only paints at zoom time)
+  onMount(() => {
+    const c = store.int.canvases[pv.num];
+    if (c) void renderOnce(store, pv, c);
+    measurePageGap(store); // rerender also re-measures on zoom; this covers first mount
   });
 </script>
 

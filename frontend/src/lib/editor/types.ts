@@ -58,8 +58,21 @@ export interface EditorInternal {
   lastStrokeSent: number;
   zoomTimer: ReturnType<typeof setTimeout> | undefined;
   viewSaveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** pages currently being painted (serializes pdf.js renders per canvas) */
+  rendering: Set<number>;
+  /** measured vertical gap between pages (0 = flush), at pageGapZoom */
+  pageGap: number;
+  pageGapZoom: number;
   /** deepest scrollTop seen this session (for the saved reading position) */
   maxScrollTop: number;
+  /** position restored on open; used to detect a deliberate scroll back to top */
+  savedTop: number;
+  /** a reset save is pending (user scrolled back to top) — used by onDestroy */
+  resetPending: boolean;
+  /** last successfully painted view per page, to detect blank canvases */
+  painted: Map<number, unknown>;
+  /** timestamp until which the render window is widened (programmatic jump) */
+  scrollingUntil: number;
   scrollRaf: boolean;
   /** eraser is only active while a pointer button is held down */
   erasing: boolean;

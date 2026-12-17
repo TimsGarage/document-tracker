@@ -1,5 +1,5 @@
 import type { PageView } from '$lib/pdf/pdf';
-import type { HighlightData, StrokeData } from '$lib/types';
+import type { HighlightData, StrokeData, TextData } from '$lib/types';
 import type { EditorStore } from './store.svelte';
 
 /** Client (viewport) coords -> PDF user-space point, undoing the CSS zoom preview. */
@@ -33,8 +33,9 @@ export function strokeOutline(pv: PageView, d: StrokeData): string {
   const scale = pv.viewport.scale;
   const half = (i: number): number => ((d.widths ? d.widths[i] : d.width) * scale) / 2;
   if (n === 1) {
+    // single tap = dot: use the untapered base width so it stays visible
     const [x, y] = pts[0];
-    const r = half(0);
+    const r = (d.width * scale) / 2;
     return `M${x - r},${y}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0Z`;
   }
   const left: string[] = [];
@@ -67,4 +68,36 @@ export function quadPoints(pv: PageView, q: number[]): string {
 
 export function highlightColor(d: HighlightData): string {
   return d.color;
+}
+
+const bboxCache = new WeakMap<object, { scale: number; box: [number, number, number, number] }>();
+
+/** Screen-space bbox of an op on a page (rendered px), for viewport culling.
+ *  Cached per op.data at the page's current scale (ops are replaced on update). */
+export function opScreenBBox(pv: PageView, op: import('$lib/types').AnnotationOp): [number, number, number, number] {
+  const scale = pv.viewport.scale;
+  const cached = bboxCache.get(op.data as object);
+  if (cached && cached.scale === scale) return cached.box;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const acc = (x: number, y: number): void => {
+    const [sx, sy] = pdfToScreen(pv, x, y);
+    if (sx < minX) minX = sx;
+    if (sy < minY) minY = sy;
+    if (sx > maxX) maxX = sx;
+    if (sy > maxY) maxY = sy;
+  };
+  if (op.kind === 'stroke') {
+    for (const p of (op.data as StrokeData).points) acc(p[0], p[1]);
+  } else if (op.kind === 'highlight') {
+    for (const q of (op.data as HighlightData).quads) {
+      for (let i = 0; i < q.length; i += 2) acc(q[i], q[i + 1]);
+    }
+  } else {
+    const d = op.data as TextData;
+    acc(d.x, d.y);
+    acc(d.x + d.text.length * d.size * 0.5, d.y + d.size * 1.3);
+  }
+  const box: [number, number, number, number] = [minX, minY, maxX, maxY];
+  bboxCache.set(op.data as object, { scale, box });
+  return box;
 }

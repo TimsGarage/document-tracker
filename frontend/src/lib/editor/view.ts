@@ -28,6 +28,24 @@ export function zoomBy(store: EditorStore, delta: number): void {
 
 // ---------- page jump / tracking ----------
 
+/** Measure the inter-page gap from any two mounted pages (call after pages render). */
+export function measurePageGap(store: EditorStore): void {
+  const nums = Object.keys(store.int.pageEls)
+    .map(Number)
+    .filter((n) => store.int.pageEls[n])
+    .sort((a, b) => a - b);
+  if (nums.length < 2) return;
+  const a = nums[0];
+  const b = nums[1];
+  let h = 0;
+  for (let i = a; i < b; i++) h += store.pages[i - 1]?.height ?? 0;
+  const gap = (store.int.pageEls[b].offsetTop - store.int.pageEls[a].offsetTop - h) / (b - a);
+  if (gap >= 0) {
+    store.int.pageGap = gap;
+    store.int.pageGapZoom = store.renderedZoom;
+  }
+}
+
 export function onScroll(store: EditorStore): void {
   const int = store.int;
   if (int.scrollRaf || !store.scrollEl) return;
@@ -36,19 +54,27 @@ export function onScroll(store: EditorStore): void {
     int.scrollRaf = false;
     const el = store.scrollEl;
     if (!el) return;
+    store.scrollTick++; // reactive scroll signal for deriveds (culling etc.)
+    if (int.scrollingUntil > Date.now()) int.scrollingUntil = Date.now() + 250; // keep window wide while a jump scrolls
     const top = el.scrollTop + 100;
     // DOM-free page tracking: pageTops are prefix sums of page heights, so this
     // works even though only pages near the viewport are mounted
     let cur = 1;
-    const tops = store.pageTops;
-    for (let i = 0; i < tops.length; i++) {
-      if (tops[i] <= top) cur = i + 1;
+    const n = store.pageTops.length;
+    for (let i = 0; i < n; i++) {
+      if (store.topOf(i + 1) <= top) cur = i + 1;
       else break;
     }
     store.currentPage = cur;
     // remember the deepest scroll reached this session for cross-device restore
     int.maxScrollTop = Math.max(int.maxScrollTop, el.scrollTop);
-    schedulePersistView(store);
+    // user scrolled back near the top of a doc that had a deep saved position:
+    // they're re-reading — reset the stored position so reopening starts at top
+    // reset only when the saved position was genuinely deep (3+ viewports),
+    // so short pages don't trigger it constantly
+    const reset = int.savedTop > 3 * el.clientHeight && el.scrollTop < 50;
+    int.resetPending = reset;
+    schedulePersistView(store, reset);
   });
 }
 
@@ -57,8 +83,9 @@ export function gotoPage(store: EditorStore): void {
   const n = Math.min(Math.max(1, Math.round(Number(store.pageInput)) || 1), total);
   store.pageInput = n;
   store.currentPage = n;
-  const top = store.pageTops[n - 1];
-  if (top !== undefined && store.scrollEl) {
+  const top = store.topOf(n);
+  store.int.scrollingUntil = Date.now() + 1000; // widen render window during the jump
+  if (store.scrollEl) {
     store.scrollEl.scrollTo({ top: top - 24, behavior: 'smooth' });
   }
 }
@@ -160,11 +187,16 @@ export async function loadViewState(store: EditorStore): Promise<SavedView | nul
 }
 
 /** Save the current (deepest) position to the server. Fire-and-forget. */
-export function persistViewState(store: EditorStore, keepalive = false): void {
+export function persistViewState(store: EditorStore, keepalive = false, reset = false): void {
   const el = store.scrollEl;
   if (!el) return;
-  const pos = positionPayload(el, store.zoom, store.int.maxScrollTop);
-  void api.saveDocPosition(store.docId, pos, keepalive).catch(() => {});
+  const pos = positionPayload(el, store.zoom, reset ? 0 : store.int.maxScrollTop);
+  if (reset) {
+    store.int.savedTop = 0; // don't retrigger the reset detection
+    store.int.maxScrollTop = 0; // and don't re-save the deep max afterwards
+    store.int.resetPending = false; // one-shot: later saves are normal again
+  }
+  void api.saveDocPosition(store.docId, pos, { keepalive, reset }).catch(() => {});
 }
 
 /**
@@ -176,9 +208,9 @@ export function persistViewState(store: EditorStore, keepalive = false): void {
  */
 export const VIEW_SAVE_IDLE_MS = 3000;
 
-export function schedulePersistView(store: EditorStore): void {
+export function schedulePersistView(store: EditorStore, reset = false): void {
   clearTimeout(store.int.viewSaveTimer);
-  store.int.viewSaveTimer = setTimeout(() => persistViewState(store), VIEW_SAVE_IDLE_MS);
+  store.int.viewSaveTimer = setTimeout(() => persistViewState(store, false, reset), VIEW_SAVE_IDLE_MS);
 }
 
 /**

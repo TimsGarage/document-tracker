@@ -65,10 +65,19 @@ export async function buildPageView(page: any, scale: number): Promise<PageView>
     ensureText: async () => {
       if (view.textItems.length || textLoaded) return;
       textLoaded = true;
+      // cache on the underlying pdf.js page object: survives zoom rebuilds,
+      // so text is extracted at most once per page per document load
+      const cached = (page as any).__docTextItems as PdfTextItem[] | undefined;
+      if (cached) {
+        view.textItems = cached;
+        return;
+      }
       const text = await page.getTextContent();
-      view.textItems = (text.items as any[])
+      const items: PdfTextItem[] = (text.items as any[])
         .filter((it) => typeof it.str === 'string' && it.str.trim() !== '')
         .map((it) => ({ str: it.str, rect: textItemToPdfRect(it) }));
+      (page as any).__docTextItems = items;
+      view.textItems = items;
     },
     render: async (canvas: HTMLCanvasElement) => {
       canvas.width = viewport.width;
