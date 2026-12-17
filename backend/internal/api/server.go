@@ -217,7 +217,8 @@ func (s *Server) HandleWS(c *gin.Context) {
 				op.ID = uuid.NewString()
 			}
 			if err := store.ValidateAnnotation(&op); err != nil {
-				client.Send(sync.Envelope{Type: "error", Error: err.Error()})
+				// include the op id so the client can roll back its optimistic op
+				client.Send(sync.Envelope{Type: "error", Error: err.Error(), ID: op.ID})
 				continue
 			}
 			op.DocID = docID
