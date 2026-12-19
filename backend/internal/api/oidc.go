@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/tls"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -79,6 +80,17 @@ func (s *Server) Login(c *gin.Context) {
 func (s *Server) Callback(c *gin.Context) {
 	if s.oidcClient == nil {
 		c.Redirect(http.StatusFound, s.postLoginLocation("/"))
+		return
+	}
+	// Mobile browsers (iOS ITP etc.) sometimes drop the SDK's state cookie
+	// on the cross-site redirect back from Tapu, which would surface as a bare
+	// "Missing OAuth state" error page. Self-heal: restart the login flow once.
+	if _, err := c.Cookie("tapu_oauth_state"); err != nil {
+		returnTo := c.Query("return_to")
+		if returnTo == "" {
+			returnTo = s.postLoginLocation("/")
+		}
+		c.Redirect(http.StatusFound, "/auth/login?return_to="+url.QueryEscape(returnTo))
 		return
 	}
 	// The SDK redirects to the path stored in the OAuth state cookie; when
