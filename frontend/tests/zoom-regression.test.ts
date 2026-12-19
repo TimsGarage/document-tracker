@@ -26,10 +26,11 @@ function readAllSrc(dir: string): string {
 const src = readAllSrc(new URL('../src', import.meta.url).pathname);
 
 describe('zoom regression guards (source invariants)', () => {
-  it('preview style comes from canvasContentStyle (CSS zoom, never transform)', () => {
+  it('preview scale uses transform:scale inside an explicitly-sized wrapper (no CSS zoom — iOS Safari <17.4 ignores it)', () => {
     expect(src).toMatch(/canvasContentStyle\(store\.zoom, store\.renderedZoom\)/);
-    expect(src).not.toMatch(/style:transform/);
-    expect(src).not.toContain('transform-origin');
+    expect(src).toMatch(/transform:scale\(\{cssScale\}\)/);
+    expect(src).toContain('transform-origin:top center');
+    expect(src).toContain('canvas-zoom');
   });
 
   it('settle (rerender) performs NO scroll compensation — layout is already identical', () => {
@@ -45,11 +46,10 @@ describe('zoom regression guards (source invariants)', () => {
 });
 
 describe('canvasContentStyle', () => {
-  it('uses CSS zoom (real layout) during pinch, none at rest', () => {
+  it('never emits CSS zoom (unsupported on iOS Safari < 17.4); scale is applied via transform on the wrapper', () => {
     expect(canvasContentStyle(1, 1)).toBe('gap:24px;padding:24px;');
-    const s = canvasContentStyle(3, 2);
-    expect(s).toContain('zoom:1.5;');
-    expect(s).not.toContain('transform');
+    expect(canvasContentStyle(3, 2)).not.toContain('zoom');
+    expect(canvasContentStyle(3, 2)).not.toContain('transform');
   });
 
   it('gap/padding are exactly proportional to renderedZoom (linear layout)', () => {

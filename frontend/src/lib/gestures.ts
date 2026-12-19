@@ -84,7 +84,8 @@ export function scrollForAnchor(anchor: number, focalClientOffset: number, s: nu
  *    in zoom.
  */
 export function canvasContentStyle(zoom: number, renderedZoom: number, baseGap = 24): string {
+  // NOTE: no CSS `zoom` here — iOS Safari < 17.4 ignores it. The preview scale
+  // is applied as transform:scale on a wrapper with explicit scaled size.
   const gap = baseGap * renderedZoom;
-  const s = renderedZoom > 0 ? zoom / renderedZoom : 1;
-  return `gap:${gap}px;padding:${gap}px;${s !== 1 ? `zoom:${s};` : ''}`;
+  return `gap:${gap}px;padding:${gap}px;`;
 }

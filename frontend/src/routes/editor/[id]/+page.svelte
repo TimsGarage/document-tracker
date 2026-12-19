@@ -22,6 +22,28 @@
 
   const store = new EditorStore(Number($page.params.id));
 
+  // CSS `zoom` is unsupported on iOS Safari < 17.4 — apply the preview scale as
+  // transform:scale on the content, with the wrapper sized to the scaled box so
+  // scroll offsets stay in scaled pixels exactly like CSS zoom would give us.
+  let zoomWrapEl: HTMLElement | undefined;
+  let contentEl: HTMLElement | undefined;
+  let zoomW = $state(0);
+  let zoomH = $state(0);
+  const cssScale = $derived(store.renderedZoom > 0 ? store.zoom / store.renderedZoom : 1);
+  $effect(() => {
+    void store.pages;
+    void cssScale;
+    const measure = () => {
+      if (contentEl) {
+        // at least the viewport width, so narrow pages stay centered
+        zoomW = Math.max(contentEl.offsetWidth * cssScale, store.scrollEl?.clientWidth ?? 0);
+        zoomH = contentEl.offsetHeight * cssScale;
+      }
+    };
+    const raf = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(raf);
+  });
+
   // debounced real re-render on zoom change (CSS `zoom` gives the instant preview)
   $effect(() => {
     void store.zoom;
@@ -116,12 +138,18 @@
     bind:this={store.scrollEl}
     onscroll={() => onScroll(store)}
   >
-    <div class="canvas-content" style={canvasContentStyle(store.zoom, store.renderedZoom)}>
-      {#if store.visibleWindow.topPad > 0}<div style:height="{store.visibleWindow.topPad}px"></div>{/if}
-      {#each store.visiblePages as pv (pv.num)}
-        <PageCanvas {store} {pv} />
-      {/each}
-      {#if store.visibleWindow.bottomPad > 0}<div style:height="{store.visibleWindow.bottomPad}px"></div>{/if}
+    <div class="canvas-zoom" bind:this={zoomWrapEl} style:width="{zoomW}px" style:height="{zoomH}px">
+      <div
+        class="canvas-content"
+        bind:this={contentEl}
+        style="{canvasContentStyle(store.zoom, store.renderedZoom)}transform:scale({cssScale});transform-origin:top center"
+      >
+        {#if store.visibleWindow.topPad > 0}<div style:height="{store.visibleWindow.topPad}px"></div>{/if}
+        {#each store.visiblePages as pv (pv.num)}
+          <PageCanvas {store} {pv} />
+        {/each}
+        {#if store.visibleWindow.bottomPad > 0}<div style:height="{store.visibleWindow.bottomPad}px"></div>{/if}
+      </div>
     </div>
   </div>
 
@@ -149,12 +177,16 @@
     touch-action: none;
   }
 
+  .canvas-zoom {
+    margin: 0 auto;
+    overflow: visible;
+  }
+
   .canvas-content {
     display: flex;
     flex-direction: column;
     align-items: center;
     width: max-content;
-    min-width: 100%;
     box-sizing: border-box;
   }
 
