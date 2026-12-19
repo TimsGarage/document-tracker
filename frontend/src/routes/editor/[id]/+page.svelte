@@ -181,6 +181,8 @@
   .canvas-zoom {
     margin: 0 auto;
     overflow: visible;
+    display: flex;
+    justify-content: center; /* keep the (possibly narrower) page centered when scaled */
   }
 
   .canvas-content {
