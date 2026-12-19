@@ -25,23 +25,24 @@
   // CSS `zoom` is unsupported on iOS Safari < 17.4 — apply the preview scale as
   // transform:scale on the content, with the wrapper sized to the scaled box so
   // scroll offsets stay in scaled pixels exactly like CSS zoom would give us.
-  let zoomWrapEl: HTMLElement | undefined;
   let contentEl: HTMLElement | undefined;
   let zoomW = $state(0);
   let zoomH = $state(0);
   const cssScale = $derived(store.renderedZoom > 0 ? store.zoom / store.renderedZoom : 1);
+  // ResizeObserver (not a one-shot measure): spacer heights change on every
+  // scroll as the render window moves — a stale wrapper height made pages
+  // unreachable by scrolling after zooming on touch devices.
   $effect(() => {
-    void store.pages;
-    void cssScale;
+    void cssScale; // re-measure when the pinch scale changes
+    if (!contentEl) return;
     const measure = () => {
-      if (contentEl) {
-        // at least the viewport width, so narrow pages stay centered
-        zoomW = Math.max(contentEl.offsetWidth * cssScale, store.scrollEl?.clientWidth ?? 0);
-        zoomH = contentEl.offsetHeight * cssScale;
-      }
+      zoomW = Math.max(contentEl!.offsetWidth * cssScale, store.scrollEl?.clientWidth ?? 0);
+      zoomH = contentEl!.offsetHeight * cssScale;
     };
-    const raf = requestAnimationFrame(measure);
-    return () => cancelAnimationFrame(raf);
+    const ro = new ResizeObserver(measure);
+    ro.observe(contentEl);
+    measure();
+    return () => ro.disconnect();
   });
 
   // debounced real re-render on zoom change (CSS `zoom` gives the instant preview)
@@ -138,7 +139,7 @@
     bind:this={store.scrollEl}
     onscroll={() => onScroll(store)}
   >
-    <div class="canvas-zoom" bind:this={zoomWrapEl} style:width="{zoomW}px" style:height="{zoomH}px">
+    <div class="canvas-zoom" style:width="{zoomW}px" style:height="{zoomH}px">
       <div
         class="canvas-content"
         bind:this={contentEl}
