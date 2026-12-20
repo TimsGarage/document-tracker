@@ -29,7 +29,8 @@ export function onPointerDown(store: EditorStore, pv: PageView | null, e: Pointe
     startX: e.clientX,
     startY: e.clientY,
     startAt: Date.now(),
-    type: e.pointerType
+    type: e.pointerType,
+    pvNum: pv?.num ?? null
   });
   if (int.activePointers.size === 2) {
     startTwoFingerGesture(store, [...int.activePointers.values()]);
@@ -97,6 +98,9 @@ export function onPointerMove(store: EditorStore, pv: PageView | null, e: Pointe
   if (track) {
     track.x = e.clientX;
     track.y = e.clientY;
+    // after setPointerCapture the event target is the container — use the page
+    // captured at pointerdown instead of re-deriving from the target
+    if (track.pvNum != null) pv = store.pages[track.pvNum - 1] ?? null;
   }
   if (int.activePointers.size >= 2) {
     moveTwoFinger(store, [...int.activePointers.values()]);
@@ -141,8 +145,14 @@ export function onPointerMove(store: EditorStore, pv: PageView | null, e: Pointe
   }
 }
 
-export function onPointerUp(store: EditorStore, pv: PageView | null): void {
+export function onPointerUp(store: EditorStore, pv: PageView | null, e?: PointerEvent): void {
   const int = store.int;
+  // with capture on the container the event target is the container — resolve
+  // the page from the pointer's track recorded at pointerdown
+  if (e) {
+    const track = int.activePointers.get(e.pointerId);
+    if (track?.pvNum != null) pv = store.pages[track.pvNum - 1] ?? null;
+  }
   const drawing = store.drawing;
   if (!pv || !drawing || drawing.page !== pv.num) return;
   if (drawing.kind === 'pen') {

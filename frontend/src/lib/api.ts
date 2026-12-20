@@ -172,12 +172,12 @@ export const getDocPosition = (id: number): Promise<DocPosition> =>
 export function saveDocPosition(
   id: number,
   pos: { scrollTop: number; scrollLeft: number; zoom: number },
-  opts: { keepalive?: boolean; reset?: boolean } = {}
+  opts: { keepalive?: boolean } = {}
 ): Promise<DocPosition> {
   return request<DocPosition>(`/api/documents/${id}/position`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ...pos, reset: opts.reset ?? undefined }),
+    body: JSON.stringify(pos),
     keepalive: opts.keepalive
   });
 }

@@ -44,6 +44,7 @@ export function onScroll(store: EditorStore): void {
     // the mounted window lands on the wrong pages (blank viewport on zoom).
     const s = store.cssScale || 1;
     const scrollContent = el.scrollTop / s;
+    int.lastScroll = { top: el.scrollTop, left: el.scrollLeft };
     const top = scrollContent + 100;
     // DOM-free page tracking: pageTops are prefix sums of page heights, so this
     // works even though only pages near the viewport are mounted. While a pinch
@@ -62,15 +63,7 @@ export function onScroll(store: EditorStore): void {
     if (int.bitmap.size > 24) {
       for (const k of int.bitmap.keys()) if (Math.abs(k - store.currentPage) > 12) int.bitmap.delete(k);
     }
-    // remember the deepest scroll reached this session for cross-device restore
-    int.maxScrollTop = Math.max(int.maxScrollTop, scrollContent);
-    // user scrolled back near the top of a doc that had a deep saved position:
-    // they're re-reading — reset the stored position so reopening starts at top
-    // reset only when the saved position was genuinely deep (3+ viewports),
-    // so short pages don't trigger it constantly
-    const reset = int.savedTop > 3 * el.clientHeight && scrollContent < 50;
-    int.resetPending = reset;
-    schedulePersistView(store, reset);
+    schedulePersistView(store);
   });
 }
 
@@ -158,16 +151,16 @@ export interface SavedView {
 }
 
 /**
- * Build the position payload to save: the deepest scroll offset reached so
- * far in this session (never scrolls "backwards" within a session).
+ * Build the position payload to save: the CURRENT scroll offset. The backend
+ * is last-writer-wins, so the last device to save (idle save or on leave)
+ * determines where reopening lands — scrolling back up persists too.
  */
 export function positionPayload(
   el: { scrollTop: number; scrollLeft: number },
-  zoom: number,
-  maxTop: number
+  zoom: number
 ): SavedView {
   return {
-    scrollTop: Math.max(maxTop, el.scrollTop),
+    scrollTop: Math.max(0, el.scrollTop),
     scrollLeft: Math.max(0, el.scrollLeft),
     zoom: clampZoom(zoom)
   };
@@ -188,44 +181,51 @@ export async function loadViewState(store: EditorStore): Promise<SavedView | nul
   }
 }
 
-/** Save the current (deepest) position to the server. Fire-and-forget. */
-export function persistViewState(store: EditorStore, keepalive = false, reset = false): void {
+/** Save the current position to the server (last writer wins). Fire-and-forget.
+ *  Falls back to the last observed offset when the scroll element is already
+ *  unbound (teardown on SPA navigation). */
+export function persistViewState(store: EditorStore, keepalive = false): void {
   const el = store.scrollEl;
-  if (!el) return;
-  const pos = positionPayload(el, store.zoom, reset ? 0 : store.int.maxScrollTop);
-  if (reset) {
-    store.int.savedTop = 0; // don't retrigger the reset detection
-    store.int.maxScrollTop = 0; // and don't re-save the deep max afterwards
-    store.int.resetPending = false; // one-shot: later saves are normal again
-  }
-  void api.saveDocPosition(store.docId, pos, { keepalive, reset }).catch(() => {});
+  // a detached element (teardown) reads scrollTop 0 — prefer the tracked
+  // lastScroll unless the element is still in the document
+  const live = el && el.isConnected ? { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft } : { scrollTop: store.int.lastScroll.top, scrollLeft: store.int.lastScroll.left };
+  const pos = positionPayload(live, store.zoom);
+  void api.saveDocPosition(store.docId, pos, { keepalive }).catch(() => {});
 }
 
 /**
  * Idle-based persist: called on scroll/zoom, but only writes to the server
  * once the view has rested at the same position for a few seconds. During a
- * live session this keeps the stored position close to the deepest device's
- * current position, so a device joining later resumes near it — without
- * spamming the server on every scroll frame.
+ * live session this keeps the stored position at the latest device's current
+ * position, so a device joining later resumes near it — without spamming the
+ * server on every scroll frame.
  */
 export const VIEW_SAVE_IDLE_MS = 3000;
 
-export function schedulePersistView(store: EditorStore, reset = false): void {
+export function schedulePersistView(store: EditorStore): void {
+  // never save before the restored view has been applied — the mount-time idle
+  // save would otherwise overwrite the stored position with 0
+  if (!store.int.viewRestored) return;
   clearTimeout(store.int.viewSaveTimer);
-  store.int.viewSaveTimer = setTimeout(() => persistViewState(store, false, reset), VIEW_SAVE_IDLE_MS);
+  store.int.viewSaveTimer = setTimeout(() => persistViewState(store), VIEW_SAVE_IDLE_MS);
 }
 
 /**
- * Restore the saved scroll offset. Call after loadDocument: page elements have
- * explicit pixel sizes, so once `pages` is set the layout height is final and
- * the offset applies; the double rAF waits for the bind:this element.
+ * Restore the saved scroll offset. The wrapper height is a derived value, so
+ * the first frames after mount can still clamp scrollTop to 0 — retry until
+ * the offset sticks (or ~1s passes), otherwise the idle save would persist 0.
  */
 export function applyViewState(store: EditorStore, saved: SavedView): void {
+  const deadline = Date.now() + 1000;
+  store.int.scrollingUntil = deadline; // wide render window while restoring
   const apply = () => {
     const el = store.scrollEl;
     if (!el) return;
     el.scrollTop = saved.scrollTop;
     el.scrollLeft = saved.scrollLeft;
+    if (Math.abs(el.scrollTop - saved.scrollTop) > 1 && Date.now() < deadline) {
+      requestAnimationFrame(apply);
+    }
   };
   requestAnimationFrame(() => requestAnimationFrame(apply));
 }

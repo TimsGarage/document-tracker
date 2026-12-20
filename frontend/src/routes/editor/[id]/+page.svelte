@@ -105,27 +105,40 @@
     const pageParam = Number($page.url.searchParams.get('page'));
     const hasPageParam = pageParam >= 1 && pageParam <= store.pages.length;
     if (savedView && !hasPageParam) {
-      store.int.maxScrollTop = savedView.scrollTop;
-      store.int.savedTop = savedView.scrollTop;
       applyViewState(store, savedView);
     }
     if (hasPageParam) {
       store.currentPage = pageParam;
       gotoPage(store);
     }
+    // saved view applied (or none existed) — position saves may fire now
+    store.int.viewRestored = true;
+    schedulePersistView(store);
     connectSync(store);
     window.addEventListener('keydown', onKey);
+    // tab close / backgrounding does NOT reliably run onDestroy — pagehide does;
+    // without it the last save would be the mount-time idle save at scrollTop 0
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVis);
   });
 
+  const onPageHide = () => persistViewState(store, true);
+  const onVis = () => {
+    if (document.visibilityState === 'hidden') persistViewState(store, true);
+  };
+
   onDestroy(() => {
+    // save FIRST — during teardown the scrollEl binding may already be nulled,
+    // so this relies on the lastScroll fallback; run it before anything that
+    // could throw (sync disconnect etc.)
+    persistViewState(store, true);
     disconnectSync(store);
     clearTimeout(store.int.zoomTimer);
     clearTimeout(store.int.boostTimer);
     clearTimeout(store.int.viewSaveTimer);
-    // keepalive save on unload; only send a pending reset if the session never
-    // scrolled deep again (otherwise the reset would erase a deeper position)
-    persistViewState(store, true, store.int.resetPending && store.int.maxScrollTop === 0);
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('pagehide', onPageHide);
+    document.removeEventListener('visibilitychange', onVis);
   });
 </script>
 
@@ -140,7 +153,7 @@
     onscroll={() => onScroll(store)}
     onpointerdown={(e) => onPointerDown(store, pvFromEvent(store, e), e)}
     onpointermove={(e) => onPointerMove(store, pvFromEvent(store, e), e)}
-    onpointerup={(e) => { onPointerEnd(store, e); onPointerUp(store, pvFromEvent(store, e)); }}
+    onpointerup={(e) => { onPointerUp(store, pvFromEvent(store, e), e); onPointerEnd(store, e); }}
     onpointercancel={(e) => { onPointerEnd(store, e); cancelDrawing(store); }}
   >
     <div class="canvas-zoom" style:width="{zoomW}px" style:height="{zoomH}px">

@@ -37,6 +37,9 @@ export interface PointerTrack {
   startY: number;
   startAt: number;
   type: string;
+  /** page the pointer went down on — with capture on the container, move/up
+   *  events retarget to the container, so the page can't be re-derived */
+  pvNum: number | null;
 }
 
 /** Non-UI internals of the editor store (not reactive). */
@@ -63,12 +66,6 @@ export interface EditorInternal {
   viewSaveTimer: ReturnType<typeof setTimeout> | undefined;
   /** pages currently being painted (serializes pdf.js renders per canvas) */
   rendering: Set<number>;
-  /** deepest scrollTop seen this session (for the saved reading position) */
-  maxScrollTop: number;
-  /** position restored on open; used to detect a deliberate scroll back to top */
-  savedTop: number;
-  /** a reset save is pending (user scrolled back to top) — used by onDestroy */
-  resetPending: boolean;
   /** last successfully painted view per page, to detect blank canvases */
   painted: Map<number, unknown>;
   /** last painted bitmap per page — blitted synchronously on remount so a
@@ -80,6 +77,13 @@ export interface EditorInternal {
    *  window shifts mid-gesture cause page remounts = visible flicker */
   zoomingUntil: number;
   scrollRaf: boolean;
+  /** last observed scroll offset — survives the scrollEl binding being nulled
+   *  during teardown, so the unload save still has the real position */
+  lastScroll: { top: number; left: number };
+  /** true once the saved view has been applied on open — until then no position
+   *  save may fire, or the mount-time idle save would clobber the stored
+   *  position with 0 before the restore lands */
+  viewRestored: boolean;
   /** eraser is only active while a pointer button is held down */
   erasing: boolean;
 }

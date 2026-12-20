@@ -577,7 +577,7 @@ func TestDocumentPosition(t *testing.T) {
 		t.Fatalf("bad saved position: %+v", got)
 	}
 
-	// upsert: deeper scroll wins (cross-device), zoom always overwritten
+	// upsert: last writer wins (cross-device) — a deeper save overwrites
 	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 5000, "scrollLeft": 0, "zoom": 1}, "application/json")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("upsert: %d %s", rec.Code, rec.Body.String())
@@ -587,31 +587,32 @@ func TestDocumentPosition(t *testing.T) {
 	if got.ScrollTop != 5000 || got.Zoom != 1 {
 		t.Fatalf("upsert wrong: %+v", got)
 	}
-	// a shallower save must NOT drag the stored position back up
+	// a shallower save DOES move the stored position back up (last writer wins,
+	// so a user can set a higher scroll point after scrolling through)
 	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 10, "scrollLeft": 0, "zoom": 2}, "application/json")
 	rec = do(t, r, http.MethodGet, path, nil, "")
 	got = decode[models.DocumentPosition](t, rec)
-	if got.ScrollTop != 5000 || got.Zoom != 2 {
-		t.Fatalf("deepest-wins violated: %+v", got)
+	if got.ScrollTop != 10 || got.Zoom != 2 {
+		t.Fatalf("last-writer-wins violated: %+v", got)
 	}
 
-	// reset bypasses deepest-wins (user scrolled back to top to re-read)
-	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 0, "scrollLeft": 0, "zoom": 1, "reset": true}, "application/json")
+	// scrolling back to top persists 0 (no separate reset needed anymore)
+	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 0, "scrollLeft": 0, "zoom": 1}, "application/json")
 	if rec.Code != http.StatusOK {
-		t.Fatalf("reset: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("top save: %d %s", rec.Code, rec.Body.String())
 	}
 	rec = do(t, r, http.MethodGet, path, nil, "")
 	got = decode[models.DocumentPosition](t, rec)
 	if got.ScrollTop != 0 {
-		t.Fatalf("reset did not clear position: %+v", got)
+		t.Fatalf("top position not persisted: %+v", got)
 	}
-	// and deepest-wins resumes afterwards
+	// and a later deeper save wins again
 	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 9000, "zoom": 1}, "application/json")
 	rec = do(t, r, http.MethodPut, path, map[string]any{"scrollTop": 100, "zoom": 1}, "application/json")
 	rec = do(t, r, http.MethodGet, path, nil, "")
 	got = decode[models.DocumentPosition](t, rec)
-	if got.ScrollTop != 9000 {
-		t.Fatalf("deepest-wins after reset violated: %+v", got)
+	if got.ScrollTop != 100 {
+		t.Fatalf("last-writer-wins violated: %+v", got)
 	}
 
 	// invalid values are sanitized, not rejected (fresh doc to test clamping)

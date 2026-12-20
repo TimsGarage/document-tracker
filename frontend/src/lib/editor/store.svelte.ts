@@ -166,14 +166,13 @@ export class EditorStore {
 		boosted: new Map(),
 		viewSaveTimer: undefined,
 		rendering: new Set(),
-		maxScrollTop: 0,
-		savedTop: 0,
-		resetPending: false,
 		painted: new Map(),
 		bitmap: new Map(),
 		scrollingUntil: 0,
 		zoomingUntil: 0,
 		scrollRaf: false,
+		lastScroll: { top: 0, left: 0 },
+		viewRestored: false,
 		erasing: false
 	};
 
