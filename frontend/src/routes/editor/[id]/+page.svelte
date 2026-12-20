@@ -36,8 +36,10 @@
     void cssScale; // re-measure when the pinch scale changes
     if (!contentEl) return;
     const measure = () => {
-      zoomW = Math.max(contentEl!.offsetWidth * cssScale, store.scrollEl?.clientWidth ?? 0);
-      zoomH = contentEl!.offsetHeight * cssScale;
+      // scrollWidth/Height = real content size; offsetWidth/Height would read the
+      // flex-stretched box (feedback loop: zoomH = zoomH * scale -> overlap)
+      zoomW = Math.max(contentEl!.scrollWidth * cssScale, store.scrollEl?.clientWidth ?? 0);
+      zoomH = contentEl!.scrollHeight * cssScale;
     };
     const ro = new ResizeObserver(measure);
     ro.observe(contentEl);
@@ -183,6 +185,7 @@
     overflow: visible;
     display: flex;
     justify-content: center; /* keep the (possibly narrower) page centered when scaled */
+    align-items: flex-start; /* don't stretch the content box to the wrapper height */
   }
 
   .canvas-content {
