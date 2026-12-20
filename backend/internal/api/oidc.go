@@ -3,8 +3,10 @@ package api
 import (
 	"crypto/hmac"
 	"crypto/tls"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -30,12 +32,46 @@ func (w *redirectRewriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+// frontendOrigin returns the public frontend origin. When FRONTEND_URL is set
+// to a real host it wins; when unset/localhost (local + LAN testing) it is
+// derived from the request's Host header, so an iPad opening the laptop's IP
+// is redirected back to the laptop, not to its own localhost.
+func (s *Server) frontendOrigin(c *gin.Context) string {
+	if u := s.cfg.FrontendURL; u != "" && !isLocalhostURL(u) {
+		return u
+	}
+	host := c.Request.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	scheme := "http"
+	if c.Request.TLS != nil || c.GetHeader("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	port := os.Getenv("FRONTEND_PORT")
+	if port == "" {
+		port = "5173"
+	}
+	return scheme + "://" + host + ":" + port
+}
+
+func isLocalhostURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	return u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"
+}
+
 // postLoginLocation maps a sanitized path to the final redirect target.
-func (s *Server) postLoginLocation(path string) string {
-	if s.cfg.FrontendURL != "" {
+func (s *Server) postLoginLocation(c *gin.Context, path string) string {
+	if s.cfg.FrontendURL != "" && !isLocalhostURL(s.cfg.FrontendURL) {
 		return s.cfg.FrontendURL + path
 	}
-	return path
+	if s.cfg.FrontendURL == "" {
+		return path // same-origin setup: keep the redirect relative
+	}
+	return s.frontendOrigin(c) + path
 }
 
 // forwardedProtoTLS lets the SDK mark cookies Secure when TLS is terminated
@@ -61,7 +97,7 @@ func (s *Server) Login(c *gin.Context) {
 	if s.oidcClient == nil {
 		// Dev mode: no Tapu server — issue the dev session cookie directly.
 		c.SetCookie(s.cookieName, "dev-token", int((24 * time.Hour).Seconds()), "/", "", false, true)
-		c.Redirect(http.StatusFound, s.postLoginLocation(returnTo))
+		c.Redirect(http.StatusFound, s.postLoginLocation(c, returnTo))
 		return
 	}
 	// The SDK handler reads the "redirect" query param; the frontend SDK
@@ -79,7 +115,7 @@ func (s *Server) Login(c *gin.Context) {
 // HttpOnly session cookie.
 func (s *Server) Callback(c *gin.Context) {
 	if s.oidcClient == nil {
-		c.Redirect(http.StatusFound, s.postLoginLocation("/"))
+		c.Redirect(http.StatusFound, s.postLoginLocation(c, "/"))
 		return
 	}
 	// Mobile browsers (iOS ITP etc.) sometimes drop the SDK's state cookie
@@ -88,7 +124,7 @@ func (s *Server) Callback(c *gin.Context) {
 	if _, err := c.Cookie("tapu_oauth_state"); err != nil {
 		returnTo := c.Query("return_to")
 		if returnTo == "" {
-			returnTo = s.postLoginLocation("/")
+			returnTo = s.postLoginLocation(c, "/")
 		}
 		c.Redirect(http.StatusFound, "/auth/login?return_to="+url.QueryEscape(returnTo))
 		return
@@ -96,7 +132,7 @@ func (s *Server) Callback(c *gin.Context) {
 	// The SDK redirects to the path stored in the OAuth state cookie; when
 	// the frontend lives on another host, rewrite that redirect to it.
 	if s.cfg.FrontendURL != "" {
-		c.Writer = &redirectRewriter{ResponseWriter: c.Writer, frontend: s.cfg.FrontendURL}
+		c.Writer = &redirectRewriter{ResponseWriter: c.Writer, frontend: s.frontendOrigin(c)}
 	}
 	s.oidcClient.CallbackHandler(c.Writer, c.Request)
 }

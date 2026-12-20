@@ -22,9 +22,25 @@ export function __setApiBase(base: string | null): void {
 /** Base URL of the Go backend (no trailing slash). */
 export function apiBase(): string {
   if (baseOverride) return baseOverride;
-  if (typeof window !== 'undefined' && window.__API_URL__) return window.__API_URL__;
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  return env?.PUBLIC_API_URL || 'http://localhost:8080';
+  let base: string =
+    (typeof window !== 'undefined' && window.__API_URL__) ||
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.PUBLIC_API_URL ||
+    'http://localhost:8080';
+  // LAN testing: the page may be opened via the laptop's IP/hostname while the
+  // configured API URL says localhost — rewrite the host to the page's host so
+  // the iPad/phone reaches the laptop, not itself.
+  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
+    try {
+      const u = new URL(base);
+      if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
+        u.hostname = window.location.hostname;
+        base = u.toString().replace(/\/$/, '');
+      }
+    } catch {
+      /* keep base */
+    }
+  }
+  return base;
 }
 
 /** WebSocket base derived from the API base. */

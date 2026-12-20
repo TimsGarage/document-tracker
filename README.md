@@ -186,8 +186,10 @@ ipconfig getifaddr en0        # macOS, e.g. 192.168.1.42
 # 2. laptop: start the backend (listens on 0.0.0.0:8080)
 cd backend && go run .
 
-# 3. laptop: start the frontend, telling it which API URL browsers should use
-cd frontend && API_URL=http://192.168.1.42:8080 npm run dev
+# 3. laptop: start the frontend — no API_URL needed anymore: if the page is
+#    opened via the LAN IP, the API host is derived from the page's host
+cd frontend && npm run dev -- --host
+# (or simply: make dev from the repo root — it binds --host already)
 
 # 4. iPad (same Wi-Fi): open
 http://192.168.1.42:5173

@@ -133,7 +133,16 @@ func (s *Server) Router() http.Handler { return s.r }
 
 func corsMiddleware(origin string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", origin)
+		// With the default "*" plus credentials, browsers reject the wildcard —
+		// reflect the request origin instead (LAN testing: the iPad's origin is
+		// the laptop's IP, not localhost). Production should set CORS_ORIGIN.
+		allow := origin
+		if allow == "*" {
+			if o := c.GetHeader("Origin"); o != "" {
+				allow = o
+			}
+		}
+		c.Header("Access-Control-Allow-Origin", allow)
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization, X-User-Id, X-CSRF-Token")
 		// Cookie-based sessions need credentials allowed (origin must not be "*").

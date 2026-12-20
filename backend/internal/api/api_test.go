@@ -773,6 +773,48 @@ func TestSearchAndTextAndThumb(t *testing.T) {
 	}
 }
 
+func TestLanHostDerivation(t *testing.T) {
+	srv, r := setup(t)
+	// FRONTEND_URL=localhost (make dev default) must NOT send the iPad to its own localhost
+	srv.cfg.FrontendURL = "http://localhost:5173"
+
+	// login from a request whose Host is the laptop's LAN IP -> redirect there
+	req := httptest.NewRequest(http.MethodGet, "/auth/login?return_to=/", nil)
+	req.Host = "192.168.1.42:8080"
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("login: %d", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); loc != "http://192.168.1.42:5173/" {
+		t.Fatalf("login redirect: got %q, want http://192.168.1.42:5173/", loc)
+	}
+
+	// CORS: default "*" reflects the request Origin so credentialed fetches work
+	req = httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	req.Header.Set("Origin", "http://192.168.1.42:5173")
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://192.168.1.42:5173" {
+		t.Fatalf("CORS reflect: got %q", got)
+	}
+	if rec.Header().Get("Access-Control-Allow-Credentials") != "true" {
+		t.Fatalf("credentials header missing")
+	}
+
+	// explicit CORS_ORIGIN still wins (set before the server is built)
+	cfg2 := *testCfg
+	cfg2.CORSOrigin = "https://documents.example.com"
+	_, r2 := serverWithClaims(t, &cfg2, testStore, "carol", "cccccccc-cccc-cccc-cccc-cccccccccccc")
+	req = httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	req.Header.Set("Origin", "http://192.168.1.42:5173")
+	rec = httptest.NewRecorder()
+	r2.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://documents.example.com" {
+		t.Fatalf("explicit CORS_ORIGIN should win, got %q", got)
+	}
+}
+
 func TestOwnerIsolation(t *testing.T) {
 	_, r := setup(t) // alice (dev sub 0000...0001)
 	doc := uploadPDF(t, r, map[string]string{"title": "alice-doc"})
