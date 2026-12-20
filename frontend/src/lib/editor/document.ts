@@ -56,6 +56,21 @@ export async function rerender(store: EditorStore): Promise<void> {
   store.int.pinchAnchor = null;
 }
 
+/** Render into an offscreen canvas, then swap it into the visible canvas
+ *  synchronously (width-set clears, drawImage repaints — same JS task, so the
+ *  browser never paints the blank intermediate). This kills the flicker when
+ *  zoom-triggered re-renders replace a visible page. */
+async function paintOffscreen(pv: PageView, canvas: HTMLCanvasElement, paint: (c: HTMLCanvasElement) => Promise<void>): Promise<void> {
+  const tmp = document.createElement('canvas');
+  await paint(tmp);
+  const ctx = canvas.getContext('2d');
+  canvas.style.width = tmp.style.width;
+  canvas.style.height = tmp.style.height;
+  canvas.width = tmp.width;
+  canvas.height = tmp.height;
+  ctx?.drawImage(tmp, 0, 0);
+}
+
 /** Paint a page canvas, serialized per page: pdf.js throws if two renders hit
  *  the same canvas concurrently (zoom rerender + window remount). Skips stale
  *  views (superseded zoom) and repaints if the canvas element was rebound. */
@@ -64,11 +79,11 @@ export async function renderOnce(store: EditorStore, pv: PageView, canvas: HTMLC
   store.int.rendering.add(pv.num);
   try {
     if (store.pages[pv.num - 1] !== pv) return; // stale view (newer zoom won)
-    await pv.render(canvas);
+    await paintOffscreen(pv, canvas, (c) => pv.render(c));
     store.int.painted.set(pv.num, pv);
     if (store.int.canvases[pv.num] !== canvas) {
       const c = store.int.canvases[pv.num];
-      if (c) await pv.render(c); // canvas was rebound (remount) mid-render
+      if (c) await paintOffscreen(pv, c, (tc) => pv.render(tc)); // canvas was rebound (remount) mid-render
     }
   } finally {
     store.int.rendering.delete(pv.num);
@@ -88,7 +103,7 @@ export async function renderBoostedOnce(
   store.int.rendering.add(pv.num);
   try {
     if (store.pages[pv.num - 1] !== pv) return;
-    await pv.renderBoosted(canvas, boost);
+    await paintOffscreen(pv, canvas, (c) => pv.renderBoosted(c, boost));
     store.int.painted.set(pv.num, pv);
   } finally {
     store.int.rendering.delete(pv.num);
