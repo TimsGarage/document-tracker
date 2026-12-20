@@ -56,7 +56,13 @@ export function onScroll(store: EditorStore): void {
     if (!el) return;
     store.scrollTick++; // reactive scroll signal for deriveds (culling etc.)
     if (int.scrollingUntil > Date.now()) int.scrollingUntil = Date.now() + 250; // keep window wide while a jump scrolls
-    const top = el.scrollTop + 100;
+    // While the pinch preview is active the wrapper is sized content*cssScale,
+    // so scrollTop is in scaled px — but pageTops/topOf are unscaled content
+    // px. Normalize, otherwise currentPage is off by the factor cssScale and
+    // the mounted window lands on the wrong pages (blank viewport on zoom).
+    const s = store.cssScale || 1;
+    const scrollContent = el.scrollTop / s;
+    const top = scrollContent + 100;
     // DOM-free page tracking: pageTops are prefix sums of page heights, so this
     // works even though only pages near the viewport are mounted
     let cur = 1;
@@ -67,12 +73,12 @@ export function onScroll(store: EditorStore): void {
     }
     store.currentPage = cur;
     // remember the deepest scroll reached this session for cross-device restore
-    int.maxScrollTop = Math.max(int.maxScrollTop, el.scrollTop);
+    int.maxScrollTop = Math.max(int.maxScrollTop, scrollContent);
     // user scrolled back near the top of a doc that had a deep saved position:
     // they're re-reading — reset the stored position so reopening starts at top
     // reset only when the saved position was genuinely deep (3+ viewports),
     // so short pages don't trigger it constantly
-    const reset = int.savedTop > 3 * el.clientHeight && el.scrollTop < 50;
+    const reset = int.savedTop > 3 * el.clientHeight && scrollContent < 50;
     int.resetPending = reset;
     schedulePersistView(store, reset);
   });
@@ -86,7 +92,9 @@ export function gotoPage(store: EditorStore): void {
   const top = store.topOf(n);
   store.int.scrollingUntil = Date.now() + 1000; // widen render window during the jump
   if (store.scrollEl) {
-    store.scrollEl.scrollTo({ top: top - 24, behavior: 'smooth' });
+    // topOf is in content px; during a pinch preview scrollTop is scaled
+    const s = store.cssScale || 1;
+    store.scrollEl.scrollTo({ top: (top - 24) * s, behavior: 'smooth' });
   }
 }
 
