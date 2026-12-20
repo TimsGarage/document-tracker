@@ -68,7 +68,15 @@ async function request<T>(path: string, init?: RequestInit & { noRedirect?: bool
   if (res.status === 401) {
     // Session missing/expired/invalid — restart the login flow via the backend.
     // Background fetches (sync polling) must not redirect the page mid-session.
+    // Guard against redirect loops (e.g. cookie rejected by the browser): after
+    // two consecutive 401 redirects, surface the error instead of looping.
     if (typeof window !== 'undefined' && !init?.noRedirect) {
+      const n = Number(sessionStorage.getItem('auth401') ?? 0);
+      if (n >= 2) {
+        sessionStorage.removeItem('auth401');
+        throw new ApiError(401, 'login failed: session cookie was not accepted by the browser');
+      }
+      sessionStorage.setItem('auth401', String(n + 1));
       const returnTo = window.location.href;
       window.location.assign(`${apiBase()}/auth/login?return_to=${encodeURIComponent(returnTo)}`);
     }

@@ -120,8 +120,15 @@ func (s *Server) Callback(c *gin.Context) {
 	}
 	// Mobile browsers (iOS ITP etc.) sometimes drop the SDK's state cookie
 	// on the cross-site redirect back from Tapu, which would surface as a bare
-	// "Missing OAuth state" error page. Self-heal: restart the login flow once.
+	// "Missing OAuth state" error page. Self-heal ONCE: restart the login flow
+	// with a short-lived marker cookie; if the state cookie is still missing on
+	// the next callback, show a real error instead of looping forever.
 	if _, err := c.Cookie("tapu_oauth_state"); err != nil {
+		if _, retry := c.Cookie("doc_login_retry"); retry != nil {
+			fail(c, http.StatusBadRequest, "login failed: OAuth state cookie was not stored by the browser (third-party cookies blocked?). Allow cookies for this site and try again.")
+			return
+		}
+		c.SetCookie("doc_login_retry", "1", 120, "/", "", false, true)
 		returnTo := c.Query("return_to")
 		if returnTo == "" {
 			returnTo = s.postLoginLocation(c, "/")
