@@ -46,17 +46,21 @@ export function onScroll(store: EditorStore): void {
     const scrollContent = el.scrollTop / s;
     const top = scrollContent + 100;
     // DOM-free page tracking: pageTops are prefix sums of page heights, so this
-    // works even though only pages near the viewport are mounted
-    let cur = 1;
-    const n = store.pageTops.length;
-    for (let i = 0; i < n; i++) {
-      if (store.topOf(i + 1) <= top) cur = i + 1;
-      else break;
+    // works even though only pages near the viewport are mounted. While a pinch
+    // is active, currentPage is frozen: letting it change would shift the
+    // spacer/window layout mid-gesture, which reads as heavy flicker.
+    if (Date.now() >= int.zoomingUntil) {
+      let cur = 1;
+      const n = store.pageTops.length;
+      for (let i = 0; i < n; i++) {
+        if (store.topOf(i + 1) <= top) cur = i + 1;
+        else break;
+      }
+      store.currentPage = cur;
     }
-    store.currentPage = cur;
     // prune cached page bitmaps far outside the render window (huge PDFs)
     if (int.bitmap.size > 24) {
-      for (const k of int.bitmap.keys()) if (Math.abs(k - cur) > 12) int.bitmap.delete(k);
+      for (const k of int.bitmap.keys()) if (Math.abs(k - store.currentPage) > 12) int.bitmap.delete(k);
     }
     // remember the deepest scroll reached this session for cross-device restore
     int.maxScrollTop = Math.max(int.maxScrollTop, scrollContent);

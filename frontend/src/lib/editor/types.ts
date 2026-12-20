@@ -76,6 +76,9 @@ export interface EditorInternal {
   bitmap: Map<number, HTMLCanvasElement>;
   /** timestamp until which the render window is widened (programmatic jump) */
   scrollingUntil: number;
+  /** timestamp until which the render window is frozen wide (active pinch) —
+   *  window shifts mid-gesture cause page remounts = visible flicker */
+  zoomingUntil: number;
   scrollRaf: boolean;
   /** eraser is only active while a pointer button is held down */
   erasing: boolean;

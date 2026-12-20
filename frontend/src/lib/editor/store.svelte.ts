@@ -84,7 +84,8 @@ export class EditorStore {
 	 *  Window is ±4 (one page of hysteresis so the edge doesn't remount every
 	 *  page crossing) and ±8 while a programmatic jump is scrolling. */
 	visiblePages = $derived.by(() => {
-		const wide = Date.now() < this.int.scrollingUntil ? 8 : 4;
+		const now = Date.now();
+		const wide = now < this.int.scrollingUntil ? 8 : 4;
 		const cur = this.currentPage;
 		return this.pages.filter((pv) => Math.abs(pv.num - cur) <= wide);
 	});
@@ -171,6 +172,7 @@ export class EditorStore {
 		painted: new Map(),
 		bitmap: new Map(),
 		scrollingUntil: 0,
+		zoomingUntil: 0,
 		scrollRaf: false,
 		erasing: false
 	};

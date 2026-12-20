@@ -172,6 +172,9 @@
     position: relative; /* offsetParent for page tracking */
     flex: 1;
     overflow: auto;
+    /* keep the gutter reserved so the scrollbar doesn't pop in/out while the
+       zoom wrapper resizes — that shift reads as flicker */
+    scrollbar-gutter: stable;
     /* we handle ALL touch gestures ourselves (one-finger pan, two-finger
        pinch) — letting the browser pan natively as well double-applies scroll
        deltas and makes zoom/scroll flaky on iOS */
@@ -200,6 +203,10 @@
     align-items: center;
     width: max-content;
     box-sizing: border-box;
+    /* own compositor layer: without this, every pinch frame re-rasterizes the
+       whole page column and pages flicker on iOS */
+    will-change: transform;
+    backface-visibility: hidden;
   }
 
   .error-banner {
