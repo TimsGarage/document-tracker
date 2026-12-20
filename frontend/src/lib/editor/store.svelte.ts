@@ -10,13 +10,23 @@ import type { Drawing, EditorInternal, TbMode, TextDraft, Tool } from "./types";
  * (plain, non-reactive). Action modules (document/ops/view/pointer) operate
  * on this store.
  */
+/**
+ * Pages are always rendered at this fixed scale; user zoom is a pure CSS
+ * transform on top (cssScale = zoom / renderedZoom). Zooming therefore never
+ * re-lays-out or re-renders pages — only visible pages get a higher-resolution
+ * backing store when zoomed in far (see renderBoosted).
+ */
+export const RENDER_SCALE = 2;
+/** vertical gap / outer padding of the page column, in content px (base scale) */
+export const BASE_GAP = 24;
+
 export class EditorStore {
 	// document / rendering
 	doc = $state<DocumentDto | null>(null);
 	pdf = $state<PdfDoc | null>(null);
 	pages = $state<PageView[]>([]);
 	zoom = $state(1.4);
-	renderedZoom = $state(1.4); // zoom baked into the page views
+	renderedZoom = $state(RENDER_SCALE); // fixed render scale of the page views
 	cssScale = $derived(
 		this.renderedZoom > 0 ? this.zoom / this.renderedZoom : 1,
 	);
@@ -79,12 +89,25 @@ export class EditorStore {
 		return this.pages.filter((pv) => Math.abs(pv.num - cur) <= wide);
 	});
 
-	/** top offset of page n (1-based) in scroll content, incl. measured gap */
+	/** top offset of page n (1-based) in scroll content — purely analytic:
+	 *  the CSS gap is exactly BASE_GAP * renderedZoom (see canvasContentStyle),
+	 *  so this matches the DOM layout to the fraction of a px; measuring from
+	 *  offsetTop instead rounded per page and drifted on long documents */
 	topOf(n: number): number {
-		// the measured gap is in rendered px at pageGapZoom; rescale on zoom change
-		const gap = this.int.pageGapZoom > 0 ? (this.int.pageGap * this.renderedZoom) / this.int.pageGapZoom : 0;
+		const gap = BASE_GAP * this.renderedZoom;
 		return (this.pageTops[n - 1] ?? 0) + gap * (n - 1);
 	}
+
+	/** full content size in base (render-scale) px — computed analytically from
+	 *  page sizes, so the scaled zoom wrapper never needs DOM measurement */
+	contentSize = $derived.by(() => {
+		const n = this.pages.length;
+		if (!n) return { w: 0, h: 0 };
+		let w = 0;
+		for (const pv of this.pages) if (pv.width > w) w = pv.width;
+		const pad = BASE_GAP * this.renderedZoom; // matches canvasContentStyle padding
+		return { w, h: this.topOf(n) + this.pages[n - 1].height + 2 * pad };
+	});
 
 	/** spacer heights above/below the mounted window so total scroll height
 	 *  stays correct with only visiblePages in the DOM */
@@ -138,10 +161,10 @@ export class EditorStore {
 		lastClickPos: null,
 		lastStrokeSent: 0,
 		zoomTimer: undefined,
+		boostTimer: undefined,
+		boosted: new Map(),
 		viewSaveTimer: undefined,
 		rendering: new Set(),
-		pageGap: 0,
-		pageGapZoom: 0,
 		maxScrollTop: 0,
 		savedTop: 0,
 		resetPending: false,

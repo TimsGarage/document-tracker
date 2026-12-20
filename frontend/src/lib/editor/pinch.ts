@@ -42,10 +42,17 @@ export function startTwoFingerGesture(store: EditorStore, pts: PointerTrack[]): 
   int.pinchAnchor = null;
 }
 
-/** Two-finger move: pinch-zoom past the threshold (anchored at the midpoint), else pan. */
-export function moveTwoFinger(store: EditorStore, c: { x: number; y: number }, d: number): void {
+/** Two-finger move: pinch-zoom past the threshold (anchored at the midpoint), else pan.
+ *  Both pointers must have travelled at least a few px — otherwise a resting
+ *  palm plus one scrolling finger would read as a pinch and zoom the page. */
+export function moveTwoFinger(store: EditorStore, pts: PointerTrack[]): void {
   const int = store.int;
-  const scale = pinchScale(int.gestureStartDist, d);
+  const c = centroid(pts);
+  const d = pDist(pts[0], pts[1]);
+  const bothMoved =
+    pts.length >= 2 &&
+    pts.every((p) => Math.hypot(p.x - p.startX, p.y - p.startY) >= 6);
+  const scale = bothMoved ? pinchScale(int.gestureStartDist, d) : null;
   if (scale !== null) {
     if (!int.zoomAnchored) {
       int.gestureStartDist = d;

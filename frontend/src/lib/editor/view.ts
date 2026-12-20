@@ -28,24 +28,6 @@ export function zoomBy(store: EditorStore, delta: number): void {
 
 // ---------- page jump / tracking ----------
 
-/** Measure the inter-page gap from any two mounted pages (call after pages render). */
-export function measurePageGap(store: EditorStore): void {
-  const nums = Object.keys(store.int.pageEls)
-    .map(Number)
-    .filter((n) => store.int.pageEls[n])
-    .sort((a, b) => a - b);
-  if (nums.length < 2) return;
-  const a = nums[0];
-  const b = nums[1];
-  let h = 0;
-  for (let i = a; i < b; i++) h += store.pages[i - 1]?.height ?? 0;
-  const gap = (store.int.pageEls[b].offsetTop - store.int.pageEls[a].offsetTop - h) / (b - a);
-  if (gap >= 0) {
-    store.int.pageGap = gap;
-    store.int.pageGapZoom = store.renderedZoom;
-  }
-}
-
 export function onScroll(store: EditorStore): void {
   const int = store.int;
   if (int.scrollRaf || !store.scrollEl) return;
@@ -92,9 +74,13 @@ export function gotoPage(store: EditorStore): void {
   const top = store.topOf(n);
   store.int.scrollingUntil = Date.now() + 1000; // widen render window during the jump
   if (store.scrollEl) {
-    // topOf is in content px; during a pinch preview scrollTop is scaled
+    // topOf is in content px; during a pinch preview scrollTop is scaled.
+    // long jumps go instantly — a long smooth animation keeps overriding
+    // scrollTop and makes one-finger pan feel dead on iOS
     const s = store.cssScale || 1;
-    store.scrollEl.scrollTo({ top: (top - 24) * s, behavior: 'smooth' });
+    const dist = Math.abs(store.scrollEl.scrollTop - (top - 24) * s);
+    const behavior = dist > store.scrollEl.clientHeight * 3 ? 'auto' : 'smooth';
+    store.scrollEl.scrollTo({ top: (top - 24) * s, behavior });
   }
 }
 

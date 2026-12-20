@@ -2,8 +2,7 @@ import { tick } from 'svelte';
 import * as api from '$lib/api';
 import { DocSync } from '$lib/sync';
 import { PdfDoc, buildPageView, type PageView } from '$lib/pdf/pdf';
-import type { EditorStore } from './store.svelte';
-import { measurePageGap } from './view';
+import { RENDER_SCALE, type EditorStore } from './store.svelte';
 
 /** Load document meta + PDF and build the initial page views. */
 export async function loadDocument(store: EditorStore): Promise<void> {
@@ -16,13 +15,13 @@ export async function loadDocument(store: EditorStore): Promise<void> {
   await rerender(store);
 }
 
-/** (Re)build all page views at the current zoom and paint the canvases. */
+/** (Re)build all page views at the fixed render scale and paint the canvases.
+ *  Zoom changes never call this — pages keep their base resolution and the
+ *  zoom is a pure CSS transform (see +page.svelte). */
 export async function rerender(store: EditorStore): Promise<void> {
   const pdf = store.pdf;
   if (!pdf) return;
-  const z = store.zoom;
-  // nothing to do when the baked zoom already matches (e.g. the mount-time
-  // zoom timer firing right after loadDocument rendered at this zoom)
+  const z = RENDER_SCALE;
   if (store.pages.length > 0 && store.renderedZoom === z) return;
   const seq = ++store.int.renderSeq;
   // fetch page objects with bounded concurrency — sequential getPage() calls
@@ -42,7 +41,6 @@ export async function rerender(store: EditorStore): Promise<void> {
   store.pages = views;
   store.renderedZoom = z;
   await tick();
-  measurePageGap(store); // re-measure after every zoom so topOf stays exact
   // paint mounted canvases after the swap; canvases keep their old pixels
   // until painted, so pages never flash blank
   await Promise.all(
@@ -74,6 +72,44 @@ export async function renderOnce(store: EditorStore, pv: PageView, canvas: HTMLC
     }
   } finally {
     store.int.rendering.delete(pv.num);
+  }
+}
+
+/** Re-render a mounted page canvas at a higher backing resolution (zoomed in).
+ *  Layout size is unchanged — only canvas.width/height grow — so no scroll or
+ *  layout math is affected. Serialized per page like renderOnce. */
+export async function renderBoostedOnce(
+  store: EditorStore,
+  pv: PageView,
+  canvas: HTMLCanvasElement,
+  boost: number
+): Promise<void> {
+  if (store.int.rendering.has(pv.num)) return;
+  store.int.rendering.add(pv.num);
+  try {
+    if (store.pages[pv.num - 1] !== pv) return;
+    await pv.renderBoosted(canvas, boost);
+    store.int.painted.set(pv.num, pv);
+  } finally {
+    store.int.rendering.delete(pv.num);
+  }
+}
+
+/** After the zoom rests, give visible pages a sharper backing resolution when
+ *  zoomed in past the base render scale (pure canvas resolution — layout and
+ *  scroll are untouched). Zooming back out restores the base render. */
+export function boostVisiblePages(store: EditorStore): void {
+  const s = store.cssScale;
+  const boost = s > 1.25 ? Math.min(3, s) : 1;
+  for (const pv of store.visiblePages) {
+    const c = store.int.canvases[pv.num];
+    if (!c) continue;
+    const prev = store.int.boosted.get(pv.num) ?? 1;
+    if (boost > prev + 0.05) {
+      void renderBoostedOnce(store, pv, c, boost).then(() => store.int.boosted.set(pv.num, boost));
+    } else if (boost < prev - 0.05) {
+      void renderOnce(store, pv, c).then(() => store.int.boosted.set(pv.num, 1));
+    }
   }
 }
 

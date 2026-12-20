@@ -57,12 +57,12 @@ export interface EditorInternal {
   lastClickPos: PdfPoint | null;
   lastStrokeSent: number;
   zoomTimer: ReturnType<typeof setTimeout> | undefined;
+  boostTimer: ReturnType<typeof setTimeout> | undefined;
+  /** last backing-resolution boost applied per page (1 = base render) */
+  boosted: Map<number, number>;
   viewSaveTimer: ReturnType<typeof setTimeout> | undefined;
   /** pages currently being painted (serializes pdf.js renders per canvas) */
   rendering: Set<number>;
-  /** measured vertical gap between pages (0 = flush), at pageGapZoom */
-  pageGap: number;
-  pageGapZoom: number;
   /** deepest scrollTop seen this session (for the saved reading position) */
   maxScrollTop: number;
   /** position restored on open; used to detect a deliberate scroll back to top */

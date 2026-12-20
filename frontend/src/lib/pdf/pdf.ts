@@ -26,6 +26,10 @@ export interface PageView {
   /** load textItems on demand (highlight/text-snap only needs visible pages) */
   ensureText(): Promise<void>;
   render(canvas: HTMLCanvasElement): Promise<void>;
+  /** render at `boost`× backing resolution while keeping the CSS layout size —
+   *  used when zoomed past the base render scale so pages stay sharp without
+   *  changing layout (zoom is a pure CSS transform) */
+  renderBoosted(canvas: HTMLCanvasElement, boost: number): Promise<void>;
 }
 
 export class PdfDoc {
@@ -80,11 +84,24 @@ export async function buildPageView(page: any, scale: number): Promise<PageView>
       view.textItems = items;
     },
     render: async (canvas: HTMLCanvasElement) => {
+      canvas.style.width = `${viewport.width}px`;
+      canvas.style.height = `${viewport.height}px`;
       canvas.width = viewport.width;
       canvas.height = viewport.height;
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('no 2d context');
       await page.render({ canvasContext: ctx, viewport }).promise;
+    },
+    renderBoosted: async (canvas: HTMLCanvasElement, boost: number) => {
+      const b = Math.max(1, Math.min(4, boost));
+      canvas.style.width = `${viewport.width}px`;
+      canvas.style.height = `${viewport.height}px`;
+      canvas.width = Math.round(viewport.width * b);
+      canvas.height = Math.round(viewport.height * b);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('no 2d context');
+      const hiViewport = page.getViewport({ scale: (viewport.scale || 1) * b }) as ViewportLike;
+      await page.render({ canvasContext: ctx, viewport: hiViewport }).promise;
     }
   };
   return view;

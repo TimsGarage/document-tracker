@@ -4,7 +4,6 @@
   import Icon from '$lib/components/Icon.svelte';
   import { pageOps, submitTextDraft } from './ops';
   import { renderOnce } from './document';
-  import { measurePageGap } from './view';
   import { pdfToScreen } from './render';
   import type { StrokeData, TextData } from '$lib/types';
   import type { PageView } from '$lib/pdf/pdf';
@@ -57,12 +56,12 @@
   onMount(() => {
     const c = store.int.canvases[pv.num];
     if (c) void renderOnce(store, pv, c);
-    measurePageGap(store); // rerender also re-measures on zoom; this covers first mount
   });
 </script>
 
 <div
   class="page"
+  data-page={pv.num}
   bind:this={store.int.pageEls[pv.num]}
   style:width="{pv.width}px"
   style:height="{pv.height}px"

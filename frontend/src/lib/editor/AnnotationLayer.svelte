@@ -1,13 +1,8 @@
 <script lang="ts">
   import { charRectAt, rectTop, rectRight } from '$lib/pdf/geometry';
   import { pageOps, liveSelectionQuads } from './ops';
-  import {
-    onPointerDown,
-    onPointerMove,
-    onPointerUp,
-    onPointerEnd,
-    cancelDrawing
-  } from './pointer';
+  // pointer gestures are handled at the scroll-container level (+page.svelte)
+  // so page remounts mid-gesture can't break pan/pinch
   import { strokePoints, strokeOutline, quadPoints, pdfToScreen, opScreenBBox } from './render';
   import { prefs } from '$lib/prefs.svelte';
   import type { HighlightData, StrokeData } from '$lib/types';
@@ -30,9 +25,9 @@
     void store.scrollTick; // re-cull on every scroll frame (scrollTop is not reactive)
     const el = store.scrollEl;
     let ops = pageOps(store, pv.num);
-    // no culling in select/eraser (culled strokes must stay clickable), and not
-    // during the CSS-zoom preview (scrollTop units change until rerender commits)
-    if (!el || store.tool === 'select' || store.tool === 'eraser' || store.zoom !== store.renderedZoom) {
+    // no culling in select/eraser (culled strokes must stay clickable);
+    // scrollTop/cssScale is always content px now that the render scale is fixed
+    if (!el || store.tool === 'select' || store.tool === 'eraser') {
       return ops;
     }
     const top = store.topOf(pv.num);
@@ -62,11 +57,6 @@
   width={overlayW}
   height={pv.height}
   viewBox="{-lw} 0 {overlayW} {pv.height}"
-  onpointerdown={(e) => onPointerDown(store, pv, e)}
-  onpointermove={(e) => onPointerMove(store, pv, e)}
-  onpointerup={(e) => { onPointerEnd(store, e); onPointerUp(store, pv); }}
-  onpointercancel={(e) => { onPointerEnd(store, e); cancelDrawing(store); }}
-  onpointerleave={(e) => { onPointerEnd(store, e); store.hover = null; }}
 >
   {#if store.tool === 'highlight' && store.hover && store.hover.page === pv.num && !store.drawing}
     {@const cr = charRectAt(pv.textItems, store.hover)}

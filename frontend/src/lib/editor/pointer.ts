@@ -1,19 +1,27 @@
 import { isFinger, TapDetector } from '$lib/gestures';
 import { charRectAt, selectionQuads, snapToText, type PdfPoint } from '$lib/pdf/geometry';
 import type { PageView } from '$lib/pdf/pdf';
-import { moveTwoFinger, pDist, centroid, startTwoFingerGesture, endPointer, applyPan } from './pinch';
+import { moveTwoFinger, startTwoFingerGesture, endPointer, applyPan } from './pinch';
 import { registerClick, replaceMultiClick, sendHighlight, sendStroke, clickQuad, eraseAt } from './ops';
 import { smoothInit, smoothStep, pointWidth } from './smoothing';
 import { prefs } from '$lib/prefs.svelte';
 import { recordCreate } from '$lib/history';
 import { uid } from '$lib/util';
 import { toPdf, pdfToScreen } from './render';
-import { isDrawTool } from './types';
 import type { EditorStore } from './store.svelte';
 
 const tapDetector = new TapDetector();
 
-export function onPointerDown(store: EditorStore, pv: PageView, e: PointerEvent): void {
+/** Resolve the page view under an event target (gestures are handled at the
+ *  scroll-container level so page remounts mid-gesture can't break them). */
+export function pvFromEvent(store: EditorStore, e: PointerEvent): PageView | null {
+  const el = (e.target as HTMLElement | null)?.closest?.('[data-page]');
+  if (!el) return null;
+  const num = Number((el as HTMLElement).dataset.page);
+  return store.pages[num - 1] ?? null;
+}
+
+export function onPointerDown(store: EditorStore, pv: PageView | null, e: PointerEvent): void {
   const int = store.int;
   int.activePointers.set(e.pointerId, {
     x: e.clientX,
@@ -28,14 +36,27 @@ export function onPointerDown(store: EditorStore, pv: PageView, e: PointerEvent)
     return;
   }
   if (int.activePointers.size > 2) return;
-  if (e.button !== 0 || store.tool === 'select') return;
-  (e.currentTarget as Element).setPointerCapture(e.pointerId);
-  if (isFinger(e) && isDrawTool(store.tool)) {
-    // finger scrolls, apple pen draws/erases
+  if (e.button !== 0) return;
+  if (isFinger(e)) {
+    // a finger always pans (one-finger scroll in every tool mode — the scroll
+    // container has touch-action:none, so we drive scrollTop ourselves);
+    // apple pen / mouse draw, erase, select
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
     int.fingerPanId = e.pointerId;
     int.panLast = { x: e.clientX, y: e.clientY };
+    // cancel an in-flight smooth page-jump, otherwise it keeps overriding
+    // scrollTop and the pan feels dead until the jump finishes (direct
+    // assignment — 'instant' scroll behavior isn't supported on older Safari)
+    const el = store.scrollEl;
+    if (el) {
+      el.scrollTop = el.scrollTop;
+      el.scrollLeft = el.scrollLeft;
+    }
     return;
   }
+  if (store.tool === 'select') return;
+  if (!pv) return; // gesture started on a spacer, not a page
+  (e.currentTarget as Element).setPointerCapture(e.pointerId);
   const [x, y] = toPdf(store, pv, e);
   if (store.tool === 'eraser') {
     int.erasing = true; // button is down: erase on this press and while dragging
@@ -70,7 +91,7 @@ export function onPointerDown(store: EditorStore, pv: PageView, e: PointerEvent)
   }
 }
 
-export function onPointerMove(store: EditorStore, pv: PageView, e: PointerEvent): void {
+export function onPointerMove(store: EditorStore, pv: PageView | null, e: PointerEvent): void {
   const int = store.int;
   const track = int.activePointers.get(e.pointerId);
   if (track) {
@@ -78,14 +99,14 @@ export function onPointerMove(store: EditorStore, pv: PageView, e: PointerEvent)
     track.y = e.clientY;
   }
   if (int.activePointers.size >= 2) {
-    const pts = [...int.activePointers.values()];
-    moveTwoFinger(store, centroid(pts), pDist(pts[0], pts[1]));
+    moveTwoFinger(store, [...int.activePointers.values()]);
     return;
   }
   if (int.fingerPanId === e.pointerId && track) {
-    applyPan(store, track.x, track.y); // one-finger scroll in draw mode
+    applyPan(store, track.x, track.y); // one-finger scroll
     return;
   }
+  if (!pv) return;
   const [x, y] = toPdf(store, pv, e);
   if (store.tool === 'eraser' && int.erasing) {
     eraseAt(store, pv, { x, y }); // drag to erase continuously while held
@@ -120,10 +141,10 @@ export function onPointerMove(store: EditorStore, pv: PageView, e: PointerEvent)
   }
 }
 
-export function onPointerUp(store: EditorStore, pv: PageView): void {
+export function onPointerUp(store: EditorStore, pv: PageView | null): void {
   const int = store.int;
   const drawing = store.drawing;
-  if (!drawing || drawing.page !== pv.num) return;
+  if (!pv || !drawing || drawing.page !== pv.num) return;
   if (drawing.kind === 'pen') {
     const op = sendStroke(store);
     if (op) store.history = recordCreate(store.history, op);

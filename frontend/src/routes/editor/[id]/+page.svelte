@@ -2,7 +2,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { page } from '$app/stores';
   import { EditorStore } from '$lib/editor/store.svelte';
-  import { loadDocument, rerender, connectSync, disconnectSync } from '$lib/editor/document';
+  import { loadDocument, connectSync, disconnectSync, boostVisiblePages } from '$lib/editor/document';
   import {
     onScroll,
     loadToolbarPos,
@@ -14,6 +14,14 @@
     gotoPage
   } from '$lib/editor/view';
   import { undo, deleteSelected } from '$lib/editor/ops';
+  import {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerEnd,
+    cancelDrawing,
+    pvFromEvent
+  } from '$lib/editor/pointer';
   import { canvasContentStyle } from '$lib/gestures';
   import { isDrawTool } from '$lib/editor/types';
   import EditorHeader from '$lib/editor/EditorHeader.svelte';
@@ -22,36 +30,21 @@
 
   const store = new EditorStore(Number($page.params.id));
 
-  // CSS `zoom` is unsupported on iOS Safari < 17.4 — apply the preview scale as
-  // transform:scale on the content, with the wrapper sized to the scaled box so
-  // scroll offsets stay in scaled pixels exactly like CSS zoom would give us.
-  let contentEl: HTMLElement | undefined;
-  let zoomW = $state(0);
-  let zoomH = $state(0);
+  // CSS `zoom` is unsupported on iOS Safari < 17.4 — zoom is a pure
+  // transform:scale on the content (pages always render at RENDER_SCALE), and
+  // the wrapper is sized analytically from the known page sizes × cssScale, so
+  // no DOM measurement / ResizeObserver is needed and scroll offsets are always
+  // scaled px = content px × cssScale.
   const cssScale = $derived(store.renderedZoom > 0 ? store.zoom / store.renderedZoom : 1);
-  // ResizeObserver (not a one-shot measure): spacer heights change on every
-  // scroll as the render window moves — a stale wrapper height made pages
-  // unreachable by scrolling after zooming on touch devices.
-  $effect(() => {
-    void cssScale; // re-measure when the pinch scale changes
-    if (!contentEl) return;
-    const measure = () => {
-      // scrollWidth/Height = real content size; offsetWidth/Height would read the
-      // flex-stretched box (feedback loop: zoomH = zoomH * scale -> overlap)
-      zoomW = Math.max(contentEl!.scrollWidth * cssScale, store.scrollEl?.clientWidth ?? 0);
-      zoomH = contentEl!.scrollHeight * cssScale;
-    };
-    const ro = new ResizeObserver(measure);
-    ro.observe(contentEl);
-    measure();
-    return () => ro.disconnect();
-  });
+  const zoomW = $derived(Math.max(store.contentSize.w * cssScale, store.scrollEl?.clientWidth ?? 0));
+  const zoomH = $derived(store.contentSize.h * cssScale);
 
-  // debounced real re-render on zoom change (CSS `zoom` gives the instant preview)
+  // on zoom change: persist the view, and after the gesture rests give visible
+  // pages a sharper backing resolution when zoomed in far (no layout change)
   $effect(() => {
     void store.zoom;
-    clearTimeout(store.int.zoomTimer);
-    store.int.zoomTimer = setTimeout(() => rerender(store), 200);
+    clearTimeout(store.int.boostTimer);
+    store.int.boostTimer = setTimeout(() => boostVisiblePages(store), 250);
     schedulePersistView(store);
   });
 
@@ -66,15 +59,19 @@
     store.pageInput = store.currentPage;
   });
 
-  // hard guarantee on top of touch-action (Safari): in draw mode a touch never becomes a scroll
+  // hard guarantee on top of touch-action (iOS Safari fires pointercancel and
+  // hijacks the gesture ~0.5s in unless touch events are actively cancelled):
+  // all our gestures are pointer-driven, so native touch handling is always off
   $effect(() => {
     const el = store.scrollEl;
     if (!el) return;
-    const prevent = (e: TouchEvent) => {
-      if (isDrawTool(store.tool)) e.preventDefault();
-    };
+    const prevent = (e: TouchEvent) => e.preventDefault();
     el.addEventListener('touchstart', prevent, { passive: false });
-    return () => el.removeEventListener('touchstart', prevent);
+    el.addEventListener('touchmove', prevent, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', prevent);
+      el.removeEventListener('touchmove', prevent);
+    };
   });
 
   function onKey(e: KeyboardEvent) {
@@ -123,6 +120,7 @@
   onDestroy(() => {
     disconnectSync(store);
     clearTimeout(store.int.zoomTimer);
+    clearTimeout(store.int.boostTimer);
     clearTimeout(store.int.viewSaveTimer);
     // keepalive save on unload; only send a pending reset if the session never
     // scrolled deep again (otherwise the reset would erase a deeper position)
@@ -140,11 +138,14 @@
     class:draw-mode={isDrawTool(store.tool)}
     bind:this={store.scrollEl}
     onscroll={() => onScroll(store)}
+    onpointerdown={(e) => onPointerDown(store, pvFromEvent(store, e), e)}
+    onpointermove={(e) => onPointerMove(store, pvFromEvent(store, e), e)}
+    onpointerup={(e) => { onPointerEnd(store, e); onPointerUp(store, pvFromEvent(store, e)); }}
+    onpointercancel={(e) => { onPointerEnd(store, e); cancelDrawing(store); }}
   >
     <div class="canvas-zoom" style:width="{zoomW}px" style:height="{zoomH}px">
       <div
         class="canvas-content"
-        bind:this={contentEl}
         style="{canvasContentStyle(store.zoom, store.renderedZoom)}transform:scale({cssScale});transform-origin:top center"
       >
         {#if store.visibleWindow.topPad > 0}<div style:height="{store.visibleWindow.topPad}px"></div>{/if}
@@ -171,12 +172,17 @@
     position: relative; /* offsetParent for page tracking */
     flex: 1;
     overflow: auto;
-    touch-action: pan-y;
+    /* we handle ALL touch gestures ourselves (one-finger pan, two-finger
+       pinch) — letting the browser pan natively as well double-applies scroll
+       deltas and makes zoom/scroll flaky on iOS */
+    touch-action: none;
     /* we compensate scroll ourselves on zoom changes; native anchoring would double-correct */
     overflow-anchor: none;
   }
 
-  .canvas-scroll.draw-mode {
+  /* iOS Safari reads touch-action from the hit element, not the scroller —
+     so every descendant must opt out too, or native pan fights our handler */
+  .canvas-scroll :global(*) {
     touch-action: none;
   }
 
