@@ -137,7 +137,9 @@ func corsMiddleware(origin string) gin.HandlerFunc {
 		// reflect the request origin instead (LAN testing: the iPad's origin is
 		// the laptop's IP, not localhost). Production should set CORS_ORIGIN.
 		allow := origin
-		if allow == "*" {
+		// "*" or a localhost value (the `make dev` default) can't match a LAN
+		// client — reflect the request origin so credentialed fetches work.
+		if allow == "*" || isLocalhostURL(allow) {
 			if o := c.GetHeader("Origin"); o != "" {
 				allow = o
 			}

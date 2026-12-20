@@ -813,6 +813,19 @@ func TestLanHostDerivation(t *testing.T) {
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://documents.example.com" {
 		t.Fatalf("explicit CORS_ORIGIN should win, got %q", got)
 	}
+
+	// CORS_ORIGIN=localhost (the `make dev` default) must also reflect the LAN
+	// request origin, otherwise iPad clients get every response blocked
+	cfg3 := *testCfg
+	cfg3.CORSOrigin = "http://localhost:5173"
+	_, r3 := serverWithClaims(t, &cfg3, testStore, "dave", "dddddddd-dddd-dddd-dddd-dddddddddddd")
+	req = httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	req.Header.Set("Origin", "http://192.168.1.42:5173")
+	rec = httptest.NewRecorder()
+	r3.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://192.168.1.42:5173" {
+		t.Fatalf("localhost CORS_ORIGIN should reflect LAN origin, got %q", got)
+	}
 }
 
 func TestOwnerIsolation(t *testing.T) {
