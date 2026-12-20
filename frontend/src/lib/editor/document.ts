@@ -60,9 +60,10 @@ export async function rerender(store: EditorStore): Promise<void> {
  *  synchronously (width-set clears, drawImage repaints — same JS task, so the
  *  browser never paints the blank intermediate). This kills the flicker when
  *  zoom-triggered re-renders replace a visible page. */
-async function paintOffscreen(pv: PageView, canvas: HTMLCanvasElement, paint: (c: HTMLCanvasElement) => Promise<void>): Promise<void> {
+async function paintOffscreen(store: EditorStore, pv: PageView, canvas: HTMLCanvasElement, paint: (c: HTMLCanvasElement) => Promise<void>): Promise<void> {
   const tmp = document.createElement('canvas');
   await paint(tmp);
+  store.int.bitmap.set(pv.num, tmp); // cache for synchronous remount blits
   const ctx = canvas.getContext('2d');
   canvas.style.width = tmp.style.width;
   canvas.style.height = tmp.style.height;
@@ -79,11 +80,11 @@ export async function renderOnce(store: EditorStore, pv: PageView, canvas: HTMLC
   store.int.rendering.add(pv.num);
   try {
     if (store.pages[pv.num - 1] !== pv) return; // stale view (newer zoom won)
-    await paintOffscreen(pv, canvas, (c) => pv.render(c));
+    await paintOffscreen(store, pv, canvas, (c) => pv.render(c));
     store.int.painted.set(pv.num, pv);
     if (store.int.canvases[pv.num] !== canvas) {
       const c = store.int.canvases[pv.num];
-      if (c) await paintOffscreen(pv, c, (tc) => pv.render(tc)); // canvas was rebound (remount) mid-render
+      if (c) await paintOffscreen(store, pv, c, (tc) => pv.render(tc)); // canvas was rebound (remount) mid-render
     }
   } finally {
     store.int.rendering.delete(pv.num);
@@ -103,7 +104,7 @@ export async function renderBoostedOnce(
   store.int.rendering.add(pv.num);
   try {
     if (store.pages[pv.num - 1] !== pv) return;
-    await paintOffscreen(pv, canvas, (c) => pv.renderBoosted(c, boost));
+    await paintOffscreen(store, pv, canvas, (c) => pv.renderBoosted(c, boost));
     store.int.painted.set(pv.num, pv);
   } finally {
     store.int.rendering.delete(pv.num);

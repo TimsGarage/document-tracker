@@ -71,6 +71,9 @@ export interface EditorInternal {
   resetPending: boolean;
   /** last successfully painted view per page, to detect blank canvases */
   painted: Map<number, unknown>;
+  /** last painted bitmap per page — blitted synchronously on remount so a
+   *  window shift during zoom never shows a blank page */
+  bitmap: Map<number, HTMLCanvasElement>;
   /** timestamp until which the render window is widened (programmatic jump) */
   scrollingUntil: number;
   scrollRaf: boolean;

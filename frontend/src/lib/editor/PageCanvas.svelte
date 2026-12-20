@@ -55,7 +55,19 @@
   // fresh blank element — repaint it (rerender only paints at zoom time)
   onMount(() => {
     const c = store.int.canvases[pv.num];
-    if (c) void renderOnce(store, pv, c);
+    if (!c) return;
+    // remount (window shift while zooming/scrolling): blit the cached bitmap
+    // synchronously so the page is never blank, then repaint async if stale
+    const bmp = store.int.bitmap.get(pv.num);
+    if (bmp && store.int.painted.get(pv.num) === pv) {
+      c.style.width = bmp.style.width;
+      c.style.height = bmp.style.height;
+      c.width = bmp.width;
+      c.height = bmp.height;
+      c.getContext('2d')?.drawImage(bmp, 0, 0);
+      return;
+    }
+    void renderOnce(store, pv, c);
   });
 </script>
 

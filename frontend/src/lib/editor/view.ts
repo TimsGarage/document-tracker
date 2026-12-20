@@ -54,6 +54,10 @@ export function onScroll(store: EditorStore): void {
       else break;
     }
     store.currentPage = cur;
+    // prune cached page bitmaps far outside the render window (huge PDFs)
+    if (int.bitmap.size > 24) {
+      for (const k of int.bitmap.keys()) if (Math.abs(k - cur) > 12) int.bitmap.delete(k);
+    }
     // remember the deepest scroll reached this session for cross-device restore
     int.maxScrollTop = Math.max(int.maxScrollTop, scrollContent);
     // user scrolled back near the top of a doc that had a deep saved position:

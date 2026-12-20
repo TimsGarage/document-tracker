@@ -169,6 +169,7 @@ export class EditorStore {
 		savedTop: 0,
 		resetPending: false,
 		painted: new Map(),
+		bitmap: new Map(),
 		scrollingUntil: 0,
 		scrollRaf: false,
 		erasing: false
