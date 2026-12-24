@@ -239,6 +239,11 @@ export class DocSync {
 
   private startPoll(): void {
     if (this.pollTimer) return;
+    // Poll immediately, not after one interval: while offline this REST call
+    // is what refreshes an expired session (normal 200 response → browser
+    // stores the rotated cookies), so the next WS retry succeeds within ~1s
+    // instead of waiting for the first interval tick.
+    void this.poll();
     this.pollTimer = setInterval(() => void this.poll(), POLL_INTERVAL_MS);
   }
 

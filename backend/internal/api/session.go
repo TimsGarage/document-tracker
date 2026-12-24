@@ -104,7 +104,19 @@ func (s *Server) sessionKey(c *gin.Context) string {
 func (s *Server) cookieAuthLift() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.GetHeader("Authorization") == "" {
-			if s.oidcClient != nil {
+			// WebSocket handshakes must NOT refresh: browsers ignore Set-Cookie
+			// on the 101 Switching Protocols response, so a refresh here rotates
+			// the refresh token server-side while the browser keeps the stale
+			// one — the next REST refresh then replays it and can revoke the
+			// whole family. Handshakes lift the existing cookie only; REST calls
+			// (normal 200 responses, where Set-Cookie reliably sticks) do the
+			// refreshing, and the offline poll heals the cookie jar within ~2s.
+			if strings.EqualFold(c.GetHeader("Upgrade"), "websocket") {
+				if ck, err := c.Cookie(s.cookieName); err == nil && ck != "" {
+					c.Request.Header.Set("Authorization", "Bearer "+ck)
+					c.Set(cookieAuthKey, true)
+				}
+			} else if s.oidcClient != nil {
 				token, err := s.oidcClient.SessionToken(c.Writer, c.Request)
 				if err != nil {
 					// refresh transport/server failure: treat as no session
