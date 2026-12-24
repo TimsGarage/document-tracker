@@ -89,6 +89,7 @@ export class DocSync {
   private ops: OpMap = new Map();
   private closed = false;
   private retryMs = 500;
+  private failures = 0;
   private pending = new Map<string, PendingEntry>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -115,6 +116,7 @@ export class DocSync {
 
     ws.onopen = () => {
       this.retryMs = 500;
+      this.failures = 0;
       this.stopPoll();
       this.handlers.onStatus('live');
     };
@@ -131,7 +133,13 @@ export class DocSync {
       if (this.closed) return;
       this.handlers.onStatus('offline');
       this.startPoll();
-      const delay = this.retryMs;
+      this.failures++;
+      // After repeated failures, back off hard instead of hammering every 5s:
+      // the session may be dead (refresh token expired/revoked) and hammering
+      // the handshake just spins the "offline → reconnecting" pill. The REST
+      // poll keeps annotations converging meanwhile; a genuine 401 on a user
+      // action still redirects to login.
+      const delay = this.failures >= 5 ? 60000 : this.retryMs;
       this.retryMs = Math.min(this.retryMs * 2, 5000);
       this.retryTimer = setTimeout(() => this.open(), delay);
     };

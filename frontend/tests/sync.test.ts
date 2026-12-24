@@ -265,3 +265,43 @@ describe('DocSync', () => {
     sync.close();
   });
 });
+
+  it('backs off to 60s after repeated failures instead of hammering every 5s', () => {
+    vi.useFakeTimers();
+    const { sock } = makeSync({});
+    // Each close schedules the next reconnect; measure the delay by advancing
+    // fake time and counting new socket instances.
+    const expectRetryAfter = (ms: number) => {
+      const before = FakeSocket.instances.length;
+      vi.advanceTimersByTime(ms - 1);
+      expect(FakeSocket.instances.length).toBe(before);
+      vi.advanceTimersByTime(1);
+      expect(FakeSocket.instances.length).toBe(before + 1);
+      // fail the new socket so the next retry is scheduled
+      FakeSocket.instances[before].close();
+    };
+    sock.close();
+    expectRetryAfter(500);
+    expectRetryAfter(1000);
+    expectRetryAfter(2000);
+    expectRetryAfter(4000);
+    // 5th failure onwards: calm 60s rhythm, not a 5s hammer loop
+    expectRetryAfter(60000);
+    expectRetryAfter(60000);
+  });
+
+  it('resets the failure count on a successful reconnect', () => {
+    vi.useFakeTimers();
+    const { sock } = makeSync({});
+    sock.close();
+    vi.advanceTimersByTime(500);
+    const s2 = FakeSocket.instances[1];
+    s2.open(); // successful reconnect resets failures
+    s2.close();
+    // first failure after reset: back to the 500ms fast retry
+    const before = FakeSocket.instances.length;
+    vi.advanceTimersByTime(499);
+    expect(FakeSocket.instances.length).toBe(before);
+    vi.advanceTimersByTime(1);
+    expect(FakeSocket.instances.length).toBe(before + 1);
+  });

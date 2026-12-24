@@ -156,7 +156,9 @@ export const savePreferences = (data: unknown): Promise<unknown> =>
   request('/api/preferences', {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ data })
+    body: JSON.stringify({ data }),
+    // Background save: never reload the page on 401 (see saveDocPosition).
+    noRedirect: true
   });
 
 // ---------- reading position (cross-device scroll state) ----------
@@ -181,7 +183,10 @@ export function saveDocPosition(
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(pos),
-    keepalive: opts.keepalive
+    keepalive: opts.keepalive,
+    // Background save: a 401 must never reload the page mid-read. The sync
+    // status pill shows the session state; user actions still redirect.
+    noRedirect: true
   });
 }
 
