@@ -1,5 +1,5 @@
-/* Global theme tokens and reset — component styles are scoped. Icons are bundled inline SVGs. */
-   inside the components themselves. */
+/* Global theme tokens and reset — component styles are scoped
+   inside the components themselves. Icons are bundled inline SVGs. */
 
 :root {
   --bg: #0f1115;
@@ -34,11 +34,11 @@ body {
 /* iOS standalone (home-screen) mode: content would slide under the status bar.
    !important: component-scoped padding rules would otherwise win specificity. */
 @supports (padding: env(safe-area-inset-top)) {
-  :global(.main-header),
-  :global(.app-header) {
+  .main-header,
+  .app-header {
     padding-top: calc(14px + env(safe-area-inset-top)) !important;
   }
-  :global(.sidebar) {
+  .sidebar {
     padding-top: calc(16px + env(safe-area-inset-top)) !important;
   }
 }
@@ -47,8 +47,8 @@ body {
    home indicator. border-box + 100dvh means the padding shrinks the content
    area instead of overflowing it. */
 @supports (padding: env(safe-area-inset-bottom)) {
-  :global(.editor),
-  :global(.library) {
+  .editor,
+  .library {
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
