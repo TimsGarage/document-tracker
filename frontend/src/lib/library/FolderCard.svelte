@@ -44,7 +44,7 @@
     transform: translateY(-1px);
   }
 
-  .folder-card :global(.material-symbols-outlined) {
+  .folder-card :global(.app-icon) {
     color: var(--hl-default);
   }
 

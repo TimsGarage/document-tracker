@@ -86,7 +86,7 @@
     gap: 8px;
   }
 
-  h1 :global(.material-symbols-outlined) {
+  h1 :global(.app-icon) {
     color: var(--accent-2);
   }
 

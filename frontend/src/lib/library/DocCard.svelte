@@ -97,7 +97,7 @@
     transform: translateY(-1px);
   }
 
-  .doc-card :global(.material-symbols-outlined) {
+  .doc-card :global(.app-icon) {
     color: var(--accent-2);
   }
 
