@@ -77,7 +77,10 @@ async function request<T>(path: string, init?: RequestInit & { noRedirect?: bool
         throw new ApiError(401, 'login failed: session cookie was not accepted by the browser');
       }
       sessionStorage.setItem('auth401', String(n + 1));
-      const returnTo = window.location.href;
+      // return_to must be a relative path: the backend sanitizes it with
+      // SanitizeRedirect, which rejects absolute URLs and falls back to "/"
+      // (that used to kick expired sessions back to the folder list).
+      const returnTo = window.location.pathname + window.location.search;
       window.location.assign(`${apiBase()}/auth/login?return_to=${encodeURIComponent(returnTo)}`);
     }
   }

@@ -97,6 +97,9 @@ func (s *Server) Login(c *gin.Context) {
 	if s.oidcClient == nil {
 		// Dev mode: no Tapu server — issue the dev session cookie directly.
 		c.SetCookie(s.cookieName, "dev-token", int((24 * time.Hour).Seconds()), "/", "", false, true)
+		if sid, err := newSessionID(); err == nil {
+			c.SetCookie(sidCookieName, sid, sidMaxAge, "/", "", false, true)
+		}
 		c.Redirect(http.StatusFound, s.postLoginLocation(c, returnTo))
 		return
 	}
@@ -141,6 +144,11 @@ func (s *Server) Callback(c *gin.Context) {
 	if s.cfg.FrontendURL != "" {
 		c.Writer = &redirectRewriter{ResponseWriter: c.Writer, frontend: s.frontendOrigin(c)}
 	}
+	// Stable per-session id for CSRF derivation — set before the SDK writes
+	// its cookies and the redirect, so all Set-Cookie headers go out together.
+	if sid, err := newSessionID(); err == nil {
+		c.SetCookie(sidCookieName, sid, sidMaxAge, "/", "", s.cfg.CookieSecure || c.Request.TLS != nil, true)
+	}
 	s.oidcClient.CallbackHandler(c.Writer, c.Request)
 }
 
@@ -148,12 +156,14 @@ func (s *Server) Callback(c *gin.Context) {
 // CSRF token (same rule as API mutations); it clears the session cookie.
 func (s *Server) Logout(c *gin.Context) {
 	if v, ok := c.Get(cookieAuthKey); ok && v.(bool) {
-		ck, _ := c.Cookie(s.cookieName)
-		if !hmac.Equal([]byte(c.GetHeader("X-CSRF-Token")), []byte(csrfFor(s.csrfSecret, ck))) {
+		if !hmac.Equal([]byte(c.GetHeader("X-CSRF-Token")), []byte(csrfFor(s.csrfSecret, s.sessionKey(c)))) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "invalid_csrf_token"})
 			return
 		}
 	}
+	// Clear the sid cookie before the SDK writes its 204 (headers lock on
+	// first write); the SDK also revokes the refresh token server-side.
+	c.SetCookie(sidCookieName, "", -1, "/", "", s.cfg.CookieSecure || c.Request.TLS != nil, true)
 	if s.oidcClient != nil {
 		s.oidcClient.LogoutHandler(c.Writer, c.Request) // clears cookie, 204
 		return
@@ -180,6 +190,13 @@ func (s *Server) MeSession(c *gin.Context) {
 	if claims.ExpiresAt != nil {
 		expiresAt = claims.ExpiresAt.Format(time.RFC3339)
 	}
+	// CSRF is bound to the stable sid cookie so it survives transparent
+	// access-token refreshes; fall back to the raw token for cookieless
+	// (bearer) callers.
+	key := s.sessionKey(c)
+	if key == "" {
+		key = raw
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"authenticated": true,
 		"user": gin.H{
@@ -188,6 +205,6 @@ func (s *Server) MeSession(c *gin.Context) {
 			"scope":              claims.Scope,
 			"sessionExpiresAt":   expiresAt,
 		},
-		"csrfToken": csrfFor(s.csrfSecret, raw),
+		"csrfToken": csrfFor(s.csrfSecret, key),
 	})
 }

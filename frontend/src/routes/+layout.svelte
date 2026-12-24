@@ -20,7 +20,8 @@
   $effect(() => {
     if (auth.loading) return;
     if (!auth.authenticated) {
-      auth.login(page.url.href);
+      // relative path only — the SDK/backend reject absolute URLs as return_to
+      auth.login(page.url.pathname + page.url.search);
     }
   });
 </script>
@@ -34,7 +35,7 @@
     {:else}
       {#if auth.error}<p class="error">{auth.error}</p>{/if}
       <p>Redirecting to sign-in…</p>
-      <button onclick={() => auth.login(page.url.href)}>Sign in</button>
+      <button onclick={() => auth.login(page.url.pathname + page.url.search)}>Sign in</button>
     {/if}
   </div>
 {:else}

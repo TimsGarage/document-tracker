@@ -6,11 +6,16 @@ package sync
 import (
 	"encoding/json"
 	"sync"
+	"time"
 
 	"documentos/backend/internal/models"
 
 	"github.com/gorilla/websocket"
 )
+
+// writeWait bounds a single socket write so a dead peer cannot stall the
+// write pump (and with it the room) forever.
+const writeWait = 10 * time.Second
 
 // MaxEnvelopeBytes caps WS messages in both directions (a huge stroke op can
 // otherwise produce multi-MB frames that stall every client in the room).
@@ -41,6 +46,7 @@ func NewClient(conn *websocket.Conn) *Client {
 
 func (c *Client) writePump() {
 	for msg := range c.send {
+		_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 		if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
 			break
 		}

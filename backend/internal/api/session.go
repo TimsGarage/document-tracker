@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"log"
 	"net/http"
 	"strings"
 
@@ -27,6 +28,9 @@ func newOIDCClient(cfg *config.Config) (*tapuoidc.Client, error) {
 		Audience:     cfg.TapuAudience,
 		RedirectURI:  cfg.TapuRedirectURI,
 		CookieName:   cfg.TapuCookieName,
+		// TLS is terminated at the proxy on /api routes, so r.TLS is nil
+		// there — force Secure cookies explicitly.
+		SecureCookies: cfg.CookieSecure,
 	})
 }
 
@@ -55,14 +59,62 @@ func csrfFor(secret []byte, rawToken string) string {
 // apart.
 const cookieAuthKey = "documentos-cookie-auth"
 
+// sidCookieName is a stable per-session identifier cookie. Unlike the access
+// token it does not rotate when the SDK transparently refreshes an expired
+// token, so CSRF tokens derived from it stay valid across refreshes.
+const sidCookieName = "documentos_sid"
+
+// sidMaxAge keeps the sid cookie alive as long as a refresh chain can live
+// (Tapu caps refresh families at 30 days absolute). 30*24*60*60 seconds.
+const sidMaxAge = 30 * 24 * 60 * 60
+
+// newSessionID returns a random per-session identifier for the sid cookie.
+func newSessionID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// sessionKey returns the stable value CSRF tokens are bound to: the sid
+// cookie when present (survives token refresh), otherwise the access-token
+// cookie (legacy sessions created before the sid cookie existed — those
+// carry no refresh token either, so their CSRF cannot go stale).
+func (s *Server) sessionKey(c *gin.Context) string {
+	if sid, err := c.Cookie(sidCookieName); err == nil && sid != "" {
+		return sid
+	}
+	if ck, err := c.Cookie(s.cookieName); err == nil {
+		return ck
+	}
+	return ""
+}
+
 // cookieAuthLift turns the HttpOnly session cookie into a Bearer header when
 // no Authorization header is present, so the Tapu middleware (which only
 // reads the header) authenticates cookie-based browser sessions. Explicit
 // Bearer tokens keep working unchanged (API clients, tests, the WS ?token=).
+//
+// In production (oidcClient != nil) the SDK's SessionToken is used: it
+// verifies the access token and transparently refreshes an expired one
+// through the refresh-token cookie, writing the rotated pair back to the
+// response — sessions no longer die at the access-token TTL. In dev mode
+// (no Tapu server) the cookie is read directly.
 func (s *Server) cookieAuthLift() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.GetHeader("Authorization") == "" {
-			if ck, err := c.Cookie(s.cookieName); err == nil && ck != "" {
+			if s.oidcClient != nil {
+				token, err := s.oidcClient.SessionToken(c.Writer, c.Request)
+				if err != nil {
+					// refresh transport/server failure: treat as no session
+					// rather than failing the request mid-chain
+					log.Printf("session refresh failed: %v", err)
+				} else if token != "" {
+					c.Request.Header.Set("Authorization", "Bearer "+token)
+					c.Set(cookieAuthKey, true) // ambient cookie auth (CSRF applies)
+				}
+			} else if ck, err := c.Cookie(s.cookieName); err == nil && ck != "" {
 				c.Request.Header.Set("Authorization", "Bearer "+ck)
 				c.Set(cookieAuthKey, true) // mark as ambient cookie auth (CSRF applies)
 			}
@@ -85,12 +137,12 @@ func (s *Server) requireCSRF() gin.HandlerFunc {
 			c.Next() // explicit bearer token or no cookie: not a cookie session
 			return
 		}
-		ck, err := c.Cookie(s.cookieName)
-		if err != nil || ck == "" {
+		key := s.sessionKey(c)
+		if key == "" {
 			c.Next() // no cookie: AuthRequired will reject with 401 anyway
 			return
 		}
-		if !hmac.Equal([]byte(c.GetHeader("X-CSRF-Token")), []byte(csrfFor(s.csrfSecret, ck))) {
+		if !hmac.Equal([]byte(c.GetHeader("X-CSRF-Token")), []byte(csrfFor(s.csrfSecret, key))) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "invalid_csrf_token"})
 			return
 		}

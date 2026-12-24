@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
@@ -171,6 +172,17 @@ type wsIn struct {
 	ID   string             `json:"id,omitempty"`
 }
 
+// WS keepalive timeouts. Package-level vars so tests can shrink them.
+// A client that stops answering pings (dead tab, dropped network, half-open
+// TCP) is dropped within ~wsPongWait instead of lingering in the room until
+// the OS TCP keepalive gives up (~2h on Linux) — which used to leave ghost
+// connections inflating the presence count.
+var (
+	wsPongWait   = 60 * time.Second
+	wsPingPeriod = 30 * time.Second // must be < wsPongWait
+	wsWriteWait  = 10 * time.Second
+)
+
 // HandleWS upgrades to WebSocket and joins the room for ?docId=.
 // Protocol (JSON envelopes):
 //
@@ -192,6 +204,41 @@ func (s *Server) HandleWS(c *gin.Context) {
 		return // upgrade already wrote an error response
 	}
 	conn.SetReadLimit(sync.MaxEnvelopeBytes) // reject oversized client messages
+	// Keepalive: browsers answer WS ping control frames automatically, so a
+	// silently-dead peer (no close frame) fails the read deadline and the
+	// deferred Unregister runs — presence self-corrects within ~wsPongWait.
+	_ = conn.SetReadDeadline(time.Now().Add(wsPongWait))
+	conn.SetPongHandler(func(string) error {
+		return conn.SetReadDeadline(time.Now().Add(wsPongWait))
+	})
+	done := make(chan struct{})
+	defer close(done)
+	// Re-verify the session token on every keepalive tick: upgrade-time auth
+	// alone would let an expired or revoked token stream document updates
+	// indefinitely. On failure the connection is closed, the read loop
+	// unregisters the client, and the browser re-authenticates on reconnect.
+	rawToken := s.sessionToken(c)
+	go func() {
+		ticker := time.NewTicker(wsPingPeriod)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				if rawToken != "" {
+					if _, err := s.mw.VerifyToken(context.Background(), rawToken); err != nil {
+						_ = conn.Close()
+						return
+					}
+				}
+				// WriteControl is safe concurrent with the write pump.
+				if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(wsWriteWait)); err != nil {
+					return // read loop will fail and unregister
+				}
+			}
+		}
+	}()
 
 	client := sync.NewClient(conn)
 	s.hub.Register(docID, client)

@@ -222,6 +222,61 @@ func TestWebSocketLiveSync(t *testing.T) {
 	}
 }
 
+// TestWSDeadPeerDropped is the regression guard for ghost presence: a client
+// that vanishes without a close frame (killed tab, dropped network — simulated
+// here by a client that never reads, so it never answers the server's WS
+// pings) must be unregistered within ~wsPongWait, and the surviving client
+// must see the presence count drop. Before the keepalive was added, the server
+// blocked in ReadJSON forever and the ghost inflated the count indefinitely.
+func TestWSDeadPeerDropped(t *testing.T) {
+	oldPong, oldPing := wsPongWait, wsPingPeriod
+	wsPongWait, wsPingPeriod = 300*time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() { wsPongWait, wsPingPeriod = oldPong, oldPing })
+
+	ts, _, r := wsTestServer(t)
+	doc := uploadPDF(t, r, nil)
+
+	c1 := dialWS(t, ts, doc.ID)
+	readUntil(t, c1, "welcome")
+	readUntil(t, c1, "snapshot")
+	if p := readUntil(t, c1, "presence"); p.Count != 1 {
+		t.Fatalf("presence should be 1, got %d", p.Count)
+	}
+
+	c2 := dialWS(t, ts, doc.ID)
+	readUntil(t, c2, "welcome")
+	readUntil(t, c2, "snapshot")
+	if p := readUntil(t, c2, "presence"); p.Count != 2 {
+		t.Fatalf("presence should be 2, got %d", p.Count)
+	}
+	if p := readUntil(t, c1, "presence"); p.Count != 2 {
+		t.Fatalf("c1 should see presence 2, got %d", p.Count)
+	}
+
+	// c1 becomes a ghost: it never reads again, so the gorilla client never
+	// processes the server's ping frames and never sends pongs. No close
+	// frame is sent — exactly like a tab killed by the OS.
+	c1.SetPingHandler(func(string) error { return nil })
+
+	// c2 keeps reading (and therefore keeps answering pings); it must see
+	// the presence count drop to 1 once the server's read deadline for c1
+	// expires.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if time.Now().After(deadline) {
+			t.Fatalf("ghost client was never dropped; presence never returned to 1")
+		}
+		c2.SetReadDeadline(time.Now().Add(2 * time.Second))
+		var env sync.Envelope
+		if err := c2.ReadJSON(&env); err != nil {
+			t.Fatalf("c2 read while waiting for presence drop: %v", err)
+		}
+		if env.Type == "presence" && env.Count == 1 {
+			return
+		}
+	}
+}
+
 // TestWSConcurrentOps simulates two devices writing the same annotation id;
 // the server persists the last write (LWW by arrival order, clients resolve
 // by server-stamped updatedAt).

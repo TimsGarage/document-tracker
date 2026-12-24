@@ -8,7 +8,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/timsgarage/tapu/sdk/go/gin v1.0.1-0.20261129134016-6c8d139b7b1c
-	github.com/timsgarage/tapu/sdk/go/oidc v1.0.1-0.20261129134016-6c8d139b7b1c
+	github.com/timsgarage/tapu/sdk/go/oidc v1.1.0
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/gorm v1.31.2
 )

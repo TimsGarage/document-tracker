@@ -98,6 +98,8 @@ github.com/timsgarage/tapu/sdk/go/gin v1.0.1-0.20261129134016-6c8d139b7b1c h1:mX
 github.com/timsgarage/tapu/sdk/go/gin v1.0.1-0.20261129134016-6c8d139b7b1c/go.mod h1:vfHzTtiAnaixuvHb8+654LewgbCWrst2otuDXofB6jY=
 github.com/timsgarage/tapu/sdk/go/oidc v1.0.1-0.20261129134016-6c8d139b7b1c h1:l0GldL0jAAP8fK3z5U7H3OvXMPd/LuJVLFhnF+gEcSM=
 github.com/timsgarage/tapu/sdk/go/oidc v1.0.1-0.20261129134016-6c8d139b7b1c/go.mod h1:+FUH1/aqYE+vzRPSF414lXuptWlJlQOKwkpbaQXvpV0=
+github.com/timsgarage/tapu/sdk/go/oidc v1.1.0 h1:CMYmOhCCuZA8qEu/2C8FmBTtoRQTMOtthEp7g22t6RQ=
+github.com/timsgarage/tapu/sdk/go/oidc v1.1.0/go.mod h1:+FUH1/aqYE+vzRPSF414lXuptWlJlQOKwkpbaQXvpV0=
 github.com/timsgarage/tapu/sdk/go/tapujwt v1.0.0 h1:VsBbB3Ef4tS9//k2ApT2htP8/R2O+2giyvEdsLmDIqs=
 github.com/timsgarage/tapu/sdk/go/tapujwt v1.0.0/go.mod h1:O9Xf3E4E/iaacf6uV5EyPQkCZCv3dEJNSqNp+BsYYAc=
 github.com/twitchyliquid64/golang-asm v0.15.1 h1:SU5vSMR7hnwNxj24w34ZyCi/FmDZTkS4MhqMhdFk5YI=

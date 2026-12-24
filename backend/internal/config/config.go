@@ -31,6 +31,10 @@ type Config struct {
 	// CSRFSecret signs the per-session CSRF tokens (HMAC key). If empty, a
 	// random key is generated at startup (single-instance deployments only).
 	CSRFSecret string
+	// CookieSecure forces the Secure attribute on session cookies. Default:
+	// true when the Tapu issuer URL is https, overridable via COOKIE_SECURE.
+	// Needed behind TLS-terminating proxies where r.TLS is always nil.
+	CookieSecure bool
 }
 
 func Load() *Config {
@@ -49,6 +53,8 @@ func Load() *Config {
 		TapuCookieName:   getenv("TAPU_COOKIE_NAME", "documentos_auth"),
 		FrontendURL:      strings.TrimRight(os.Getenv("FRONTEND_URL"), "/"),
 		CSRFSecret:       os.Getenv("CSRF_SECRET"),
+		CookieSecure: os.Getenv("COOKIE_SECURE") == "true" ||
+			strings.HasPrefix(os.Getenv("TAPU_ISSUER_URL"), "https://"),
 	}
 }
 
