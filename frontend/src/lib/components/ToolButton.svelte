@@ -45,4 +45,11 @@
     opacity: 0.4;
     cursor: default;
   }
+
+  /* Phones: larger touch targets; iPad keeps the compact toolbar. */
+  @media (pointer: coarse) and (max-width: 640px) {
+    .tool-btn {
+      padding: 11px 12px;
+    }
+  }
 </style>

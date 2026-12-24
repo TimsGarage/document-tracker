@@ -13,6 +13,15 @@
 
   const store = new LibraryStore();
 
+  // Phone layout: the sidebar becomes a slide-in drawer under 700px.
+  let sidebarOpen = $state(false);
+  // Close the drawer after any folder/tag navigation inside it.
+  $effect(() => {
+    void store.selFolder;
+    void store.selTag;
+    sidebarOpen = false;
+  });
+
   let qTimer: ReturnType<typeof setTimeout> | undefined;
   let fileInput: HTMLInputElement;
 
@@ -92,10 +101,22 @@
 </script>
 
 <div class="library">
-  <Sidebar {store} />
+  <div class="sidebar-wrap" class:open={sidebarOpen}>
+    <Sidebar {store} />
+  </div>
+  {#if sidebarOpen}
+    <div class="backdrop" role="presentation" onclick={() => (sidebarOpen = false)}></div>
+  {/if}
 
   <main class="main">
     <header class="main-header">
+      <button
+        class="menu-btn"
+        aria-label="Toggle folders and tags"
+        onclick={() => (sidebarOpen = !sidebarOpen)}
+      >
+        <Icon name="menu" size={20} />
+      </button>
       <input type="search" placeholder="Search documents…" bind:value={store.q} />
       <Button variant="primary" disabled={store.busy} onclick={() => fileInput.click()}>
         <Icon name="upload_file" size={19} />
@@ -198,7 +219,71 @@
     display: grid;
     grid-template-columns: 260px 1fr;
     height: 100vh;
+    height: 100dvh; /* iOS Safari: 100vh extends under the browser chrome */
     overflow: hidden;
+  }
+
+  /* Desktop: the wrapper is transparent to the grid, Sidebar stays the item. */
+  .sidebar-wrap {
+    display: contents;
+  }
+
+  .menu-btn,
+  .backdrop {
+    display: none;
+  }
+
+  /* Phones: single column, sidebar as a slide-in drawer. */
+  @media (max-width: 700px) {
+    .library {
+      grid-template-columns: 1fr;
+    }
+
+    .menu-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .sidebar-wrap {
+      display: block;
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: min(280px, 85vw);
+      z-index: 60;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      box-shadow: 8px 0 32px rgba(0, 0, 0, 0.45);
+      transform: translateX(-105%);
+      transition: transform 0.2s ease;
+      overflow-y: auto;
+    }
+
+    .sidebar-wrap.open {
+      transform: translateX(0);
+    }
+
+    .backdrop {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: rgba(0, 0, 0, 0.5);
+    }
+
+    .doc-grid {
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+    }
   }
 
   .main {

@@ -46,4 +46,13 @@
     opacity: 0.4;
     cursor: default;
   }
+
+  /* Phones: 44px touch targets (Apple HIG minimum); iPad keeps the compact
+     size since it is the primary annotation device. */
+  @media (pointer: coarse) and (max-width: 640px) {
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+    }
+  }
 </style>

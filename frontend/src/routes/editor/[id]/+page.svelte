@@ -178,6 +178,7 @@
     display: flex;
     flex-direction: column;
     height: 100vh;
+    height: 100dvh; /* iOS Safari: 100vh extends under the browser chrome */
     overflow: hidden;
   }
 

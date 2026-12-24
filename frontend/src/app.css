@@ -43,6 +43,16 @@ body {
   }
 }
 
+/* Standalone (home-screen) mode on notched phones: keep content above the
+   home indicator. border-box + 100dvh means the padding shrinks the content
+   area instead of overflowing it. */
+@supports (padding: env(safe-area-inset-bottom)) {
+  :global(.editor),
+  :global(.library) {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
 button {
   font: inherit;
   color: inherit;
