@@ -5,14 +5,23 @@
     <!-- the editor implements its own pinch-zoom; disallow the browser's page zoom
          (double-tap/pinch on iOS) so one-finger scrolling is never hijacked -->
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <!-- Fonts: Fraunces (display serif), Plus Jakarta Sans (UI), JetBrains Mono (numbers/labels) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Inter only: icons are bundled inline SVGs (lib/components/icons.ts),
-         no icon font is fetched -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      // Apply the cached theme before first paint — the per-user server pref
+      // lands later via loadPrefs(); this prevents a dark flash for light users.
+      try {
+        var t = localStorage.getItem('documentos.theme');
+        document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+      } catch (e) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    </script>
     <script src="/config.js"></script>
     <title>Documentos</title>
     <!-- home-screen / standalone (iPad "Add to Home Screen") -->
@@ -27,11 +36,16 @@
       content="black-translucent"
     />
     <meta name="theme-color" content="#6366f1" />
-    <!-- dark launch background so the standalone splash is not white -->
+    <!-- launch background matches the active theme so the standalone splash
+         is never a flash of the wrong color -->
     <style>
       html,
       body {
-        background: #0f1115;
+        background: #0b0e15;
+      }
+      html[data-theme='light'],
+      html[data-theme='light'] body {
+        background: #e6e1d6;
       }
     </style>
     %sveltekit.head%

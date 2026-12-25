@@ -4,7 +4,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { auth } from '$lib/auth.svelte';
-  import { loadPrefs, flushPrefs } from '$lib/prefs.svelte';
+  import { loadPrefs, flushPrefs, prefs, applyTheme, cachedTheme } from '$lib/prefs.svelte';
 
   let { children }: { children: Snippet } = $props();
 
@@ -13,8 +13,14 @@
   onMount(() => {
     void auth.init();
     void loadPrefs();
+    applyTheme(cachedTheme()); // instant, pre-fetch; loadPrefs refines it
     window.addEventListener('pagehide', flushPrefs);
     return () => window.removeEventListener('pagehide', flushPrefs);
+  });
+
+  // Keep <html data-theme> in sync with the reactive pref (toggle + server load)
+  $effect(() => {
+    applyTheme(prefs.theme);
   });
 
   $effect(() => {

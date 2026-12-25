@@ -70,3 +70,28 @@ describe('pointInQuad / distToSegment', () => {
     expect(distToSegment({ x: 0, y: 0 }, [0, 0], [0, 0])).toBeCloseTo(0);
   });
 });
+
+describe('eraser size scaling', () => {
+  const stroke = {
+    id: 's1',
+    docId: 1,
+    kind: 'stroke' as const,
+    page: 1,
+    data: { points: [[100, 100], [200, 100]], color: '#000', width: 1 },
+    updatedAt: '2024-01-01T00:00:00Z'
+  };
+
+  it('a larger eraser radius hits annotations a smaller one misses', () => {
+    // point 10pt away from the stroke segment
+    const p = { x: 150, y: 110 };
+    expect(hitTestOp(stroke as never, p, 4)).toBe(false);
+    expect(hitTestOp(stroke as never, p, 12)).toBe(true);
+  });
+
+  it('default tolerance matches the default eraser pref (6pt)', () => {
+    // point 5pt away from the stroke segment
+    expect(hitTestOp(stroke as never, { x: 150, y: 105 })).toBe(true); // default 6pt hits
+    expect(hitTestOp(stroke as never, { x: 150, y: 105 }, 6)).toBe(true);
+    expect(hitTestOp(stroke as never, { x: 150, y: 105 }, 4)).toBe(false); // 4pt misses
+  });
+});

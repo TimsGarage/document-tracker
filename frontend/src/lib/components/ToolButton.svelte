@@ -7,17 +7,19 @@
     title,
     active = false,
     onclick,
-    disabled = false
+    disabled = false,
+    large = false
   }: {
     icon: string;
     title?: string;
     active?: boolean;
     onclick?: () => void;
     disabled?: boolean;
+    large?: boolean;
   } = $props();
 </script>
 
-<button class="tool-btn" class:active {disabled} {title} {onclick}>
+<button class="tool-btn" class:active class:large {disabled} {title} {onclick}>
   <Icon name={icon} size={20} />
 </button>
 
@@ -32,13 +34,19 @@
   }
 
   .tool-btn:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--panel-4);
     color: var(--text);
   }
 
   .tool-btn.active {
     background: var(--accent);
-    color: white;
+    color: var(--on-accent);
+  }
+
+  .tool-btn.large {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
   }
 
   .tool-btn:disabled {

@@ -67,7 +67,7 @@ export function onPointerDown(store: EditorStore, pv: PageView | null, e: Pointe
   if (store.tool === 'pen') {
     if (store.drawing) return; // one stroke at a time; a second pointer would corrupt the filter state
     if (!store.strokeId) store.strokeId = uid();
-    const w = pointWidth(prefs.pen.width, e.pressure, 0, prefs.pen.pressure);
+    const w = pointWidth(prefs.pen.width, e.pressure, 0, prefs.pen.pressure, prefs.pen.tip);
     store.drawing = {
       kind: 'pen',
       page: pv.num,
@@ -118,7 +118,7 @@ export function onPointerMove(store: EditorStore, pv: PageView | null, e: Pointe
   }
   const drawing = store.drawing;
   if (!drawing || drawing.page !== pv.num) {
-    store.hover = store.tool === 'highlight' ? { page: pv.num, x, y } : null;
+    store.hover = store.tool === 'highlight' || store.tool === 'eraser' ? { page: pv.num, x, y } : null;
     return;
   }
   if (drawing.kind === 'pen') {
@@ -131,7 +131,7 @@ export function onPointerMove(store: EditorStore, pv: PageView | null, e: Pointe
       const speed = Math.hypot(px - drawing.smooth.x, py - drawing.smooth.y) / (dt / 1000);
       const pt = prefs.pen.smoothing > 0 ? smoothStep(drawing.smooth, [px, py], ev.timeStamp, prefs.pen.smoothing) : [px, py];
       drawing.points.push(pt as [number, number]);
-      drawing.widths.push(pointWidth(prefs.pen.width, ev.pressure, speed, prefs.pen.pressure));
+      drawing.widths.push(pointWidth(prefs.pen.width, ev.pressure, speed, prefs.pen.pressure, prefs.pen.tip));
     }
     const now = Date.now();
     // adaptive throttle: long strokes send huge payloads, back off as they grow

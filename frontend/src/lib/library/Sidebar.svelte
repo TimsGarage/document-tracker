@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
+  import ThemeToggle from '$lib/components/ThemeToggle.svelte';
   import FolderTree from '$lib/components/FolderTree.svelte';
   import TagChip from '$lib/components/TagChip.svelte';
   import type { LibraryStore } from './store.svelte';
@@ -8,7 +9,10 @@
 </script>
 
 <aside class="sidebar">
-  <h1><Icon name="picture_as_pdf" size={22} /> Documentos</h1>
+  <div class="brand">
+    <h1><Icon name="picture_as_pdf" size={22} /> Documentos</h1>
+    <ThemeToggle />
+  </div>
 
   <button
     class="nav-item"
@@ -78,9 +82,19 @@
     gap: 14px;
   }
 
-  h1 {
-    font-size: 18px;
+  .brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     margin: 0 4px;
+  }
+
+  h1 {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 600;
+    margin: 0;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -91,6 +105,7 @@
   }
 
   h2 {
+    font-family: var(--font-mono);
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -127,13 +142,14 @@
 
   .nav-item.active {
     background: var(--accent);
-    color: white;
+    color: var(--on-accent);
   }
 
   .count {
     margin-left: auto;
+    font-family: var(--font-mono);
     font-size: 11px;
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--panel-4);
     border-radius: 999px;
     padding: 1px 7px;
   }

@@ -3,7 +3,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import Button from '$lib/components/Button.svelte';
   import TagChip from '$lib/components/TagChip.svelte';
-  import { fmtSize, fmtDate, type LibraryStore } from './store.svelte';
+  import { fmtSize, fmtRelativeDate, type LibraryStore } from './store.svelte';
   import { ensureThumbnail } from '$lib/pdf/extract';
   import type { DocumentDto } from '$lib/types';
 
@@ -65,7 +65,7 @@
     <Icon name="picture_as_pdf" size={34} />
   {/if}
   <span class="title" title={doc.title}>{doc.title}</span>
-  <span class="meta">{fmtSize(doc.size)} · {fmtDate(doc.createdAt)}</span>
+  <span class="meta">{fmtSize(doc.size)} · Edited {fmtRelativeDate(doc.updatedAt)}</span>
   <span class="tags">
     {#each doc.tags as tag (tag.id)}
       <TagChip {tag} />
@@ -131,7 +131,9 @@
   }
 
   .title {
+    font-family: var(--font-display);
     font-weight: 600;
+    font-size: 15px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -139,7 +141,9 @@
 
   .meta {
     color: var(--muted);
-    font-size: 12px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
   }
 
   .tags {

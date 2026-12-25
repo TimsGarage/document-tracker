@@ -13,8 +13,8 @@
     align-items: center;
     gap: 2px;
     background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
     padding: 3px;
   }
 </style>

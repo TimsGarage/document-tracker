@@ -133,11 +133,13 @@ export function clickQuad(store: EditorStore, pv: PageView, p: PdfPoint, click: 
   return click === 'double' ? wordQuadAt(pv.textItems, p) : lineQuadAt(pv.textItems, p);
 }
 
-/** Eraser: delete every annotation on the page hit by point p (undoable, synced). */
+/** Eraser: delete every annotation on the page hit by point p (undoable, synced).
+ *  The hit radius is the user's eraser size pref, so the eraser scales like the pen. */
 export function eraseAt(store: EditorStore, pv: PageView, p: PdfPoint): void {
+  const tol = prefs.eraserSize;
   for (const op of pageOps(store, pv.num)) {
     if (!store.ops.has(op.id)) continue;
-    if (hitTestOp(op, p)) {
+    if (hitTestOp(op, p, tol)) {
       store.history = recordDelete(store.history, op);
       store.int.sync?.sendDelete(op.id);
       if (store.selected === op.id) store.selected = null;

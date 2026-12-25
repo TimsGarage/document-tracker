@@ -48,17 +48,31 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
  * Per-point width from base width, pen pressure (0..1, undefined for mouse)
  * and pointer speed (PDF pts/s — fast strokes get thinner).
  */
+/** Pen tip character — modulates how width responds to speed and pressure. */
+export type PenTip = 'fountain' | 'ballpoint' | 'brush';
+
 export function pointWidth(
   base: number,
   pressure: number | undefined,
   speed: number,
-  usePressure: boolean
+  usePressure: boolean,
+  tip: PenTip = 'ballpoint'
 ): number {
   let w = base;
-  // velocity thinning: fast -> up to 60% thinner
-  w *= clamp(1.6 - speed / 1500, 0.4, 1.4);
-  if (usePressure && pressure !== undefined && pressure > 0) {
-    w *= 0.5 + pressure; // light touch -> half width, full press -> full
+  if (tip === 'fountain') {
+    // expressive: strong velocity thinning, wide pressure swing
+    w *= clamp(1.8 - speed / 1200, 0.35, 1.5);
+    if (usePressure && pressure !== undefined && pressure > 0) w *= 0.4 + pressure * 1.2;
+  } else if (tip === 'brush') {
+    // broad base, mild speed effect, heavy pressure influence
+    w *= 1.4 * clamp(1.3 - speed / 2500, 0.7, 1.2);
+    if (usePressure && pressure !== undefined && pressure > 0) w *= 0.3 + pressure * 1.6;
+  } else {
+    // ballpoint: velocity thinning: fast -> up to 60% thinner
+    w *= clamp(1.6 - speed / 1500, 0.4, 1.4);
+    if (usePressure && pressure !== undefined && pressure > 0) {
+      w *= 0.5 + pressure; // light touch -> half width, full press -> full
+    }
   }
   return clamp(w, MIN_W, MAX_W);
 }

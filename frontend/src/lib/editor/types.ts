@@ -9,7 +9,7 @@ export type Tool = 'select' | 'pen' | 'highlight' | 'text' | 'eraser';
 
 /** Tools that capture the whole touch gesture (finger pans, pen draws/erases). */
 export const isDrawTool = (t: Tool): boolean => t === 'pen' || t === 'highlight' || t === 'eraser';
-export type TbMode = 'top' | 'left' | 'custom';
+export type TbMode = 'top' | 'left' | 'bottom' | 'custom';
 
 export type Drawing =
   | { kind: 'pen'; page: number; points: [number, number][]; widths: number[]; smooth: import('./smoothing').SmoothState }

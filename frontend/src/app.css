@@ -1,21 +1,70 @@
 /* Global theme tokens and reset — component styles are scoped
-   inside the components themselves. Icons are bundled inline SVGs. */
+   inside the components themselves. Icons are bundled inline SVGs.
+ *
+ * Two themes, switched via [data-theme] on <html>:
+   - "dark"  (default): deep blue-charcoal surfaces, blue accent
+   - "light": warm paper desk, vermillion accent ("Warm Paper" concept)
+ * The choice is stored per user in server-side prefs (see prefs.svelte.ts)
+ * and mirrored to localStorage for instant apply before first paint.
+ */
 
 :root {
-  --bg: #0f1115;
-  --panel: #171a21;
-  --panel-2: #1e222b;
-  --border: #2a2f3a;
-  --text: #e6e8ee;
-  --muted: #9aa3b2;
-  --accent: #6366f1;
-  --accent-2: #818cf8;
-  --danger: #ef4444;
+  color-scheme: dark;
+  --bg: #0b0e15;          /* surface-lowest: app background */
+  --panel: #10131a;       /* surface-base: headers, chrome */
+  --panel-2: #191b23;     /* surface-low: cards, inputs, pills */
+  --panel-3: #1d2027;     /* surface: floating toolbar, popovers */
+  --panel-4: #272a31;     /* surface-high: hover states */
+  --border: #262933;      /* subtle borders */
+  --border-strong: #2e3038;/* outlined controls */
+  --text: #e1e2ec;
+  --muted: #a6abba;
+  --accent: #3b82f6;
+  --accent-2: #adc6ff;    /* light accent for text on dark */
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --on-accent: #0b0e15;   /* text/icons on accent fills */
+  --danger: #f87171;
+  --success: #22c55e;
   --hl-default: #fde047;
-  --pen-default: #2563eb;
-  --tag-default: #6366f1;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
-    Arial, sans-serif;
+  --pen-default: #3b82f6;
+  --tag-default: #3b82f6;
+  --paper: #f4f5f7;       /* PDF page sheet (stays light in dark mode) */
+  --paper-ink: #10131a;
+  --margin-strip: #191b23;/* margin note strip background */
+  --dot-grid: #2e3038;    /* dot-grid pattern on margin strips */
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 24px 56px rgba(0, 0, 0, 0.7);
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #e6e1d6;          /* desk */
+  --panel: #f7f4ec;       /* paper bg: headers, chrome */
+  --panel-2: #fffdf9;     /* sheet: cards, inputs, pills */
+  --panel-3: #fffdf9;     /* floating toolbar, popovers */
+  --panel-4: #f3efe5;     /* hover states */
+  --border: #d6cfc1;
+  --border-strong: #c7bfae;
+  --text: #1c1917;
+  --muted: #6e675f;
+  --accent: #b53322;      /* vermillion */
+  --accent-2: #b53322;
+  --accent-soft: #fcece9;
+  --on-accent: #fffdf9;
+  --danger: #b53322;
+  --success: #2e6f5e;     /* sage */
+  --hl-default: #fde047;
+  --pen-default: #1c1917; /* ink black */
+  --tag-default: #b53322;
+  --paper: #fffdf9;
+  --paper-ink: #1c1917;
+  --margin-strip: #faf6ea;
+  --dot-grid: #cfc7b6;
+  --shadow-lg: 0 12px 32px rgba(28, 25, 23, 0.12);
+  --shadow-pop: 0 20px 48px rgba(28, 25, 23, 0.18);
 }
 
 * {
@@ -29,6 +78,8 @@ body {
   background: var(--bg);
   color: var(--text);
   height: 100%;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* iOS standalone (home-screen) mode: content would slide under the status bar.
@@ -67,7 +118,7 @@ textarea {
   font: inherit;
   color: var(--text);
   background: var(--panel-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
   padding: 8px 10px;
   outline: none;

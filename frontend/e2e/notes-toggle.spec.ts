@@ -17,6 +17,10 @@ test.describe('notes toggle', () => {
     // On coarse pointers, opacity must be 1 (not hover-dependent)
     const opacity = await toggle.evaluate((el) => getComputedStyle(el).opacity);
     expect(opacity).toBe('1');
+
+    // Stitch margin controls retain a 44px touch target.
+    const box = await toggle.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
   });
 
   test('tapping note toggle opens the left notes strip', async ({ page }) => {

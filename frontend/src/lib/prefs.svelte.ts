@@ -1,4 +1,5 @@
 import * as api from '$lib/api';
+import type { PenTip } from '$lib/editor/smoothing';
 
 /** Customizable pen settings (stored per user on the server, cross-device). */
 export interface PenPrefs {
@@ -7,50 +8,153 @@ export interface PenPrefs {
   smoothing: number; // 0 = off, 1 = max
   pressure: boolean; // Apple Pencil pressure -> width
   taper: boolean; // soft endings
+  tip: PenTip; // fountain / ballpoint / brush width character
+}
+
+export type Theme = 'dark' | 'light';
+
+export interface ToolbarPrefs {
+  mode: 'top' | 'left' | 'bottom' | 'custom';
+  x: number;
+  y: number;
 }
 
 export interface UserPrefs {
   pen: PenPrefs;
+  theme: Theme;
+  /** Eraser radius in PDF points (hit tolerance). */
+  eraserSize: number;
+  toolbar: ToolbarPrefs;
 }
 
 export const defaultPrefs = (): UserPrefs => ({
-  pen: { width: 1, color: '#8b25eb', smoothing: 0.5, pressure: true, taper: true }
+  pen: { width: 1, color: '#8b25eb', smoothing: 0.5, pressure: true, taper: true, tip: 'ballpoint' },
+  theme: 'dark',
+  eraserSize: 6,
+  toolbar: { mode: 'top', x: 0, y: 0 }
 });
 
-export const prefs = $state<UserPrefs>(defaultPrefs());
+// Declared BEFORE prefs: the prefs initializer calls cachedTheme(), which
+// reads this const — referencing it earlier would hit the temporal dead zone
+// (the try/catch in cachedTheme would swallow the ReferenceError and always
+// return 'dark', stomping the cached theme on every reload).
+const THEME_CACHE_KEY = 'documentos.theme';
 
-let loaded = false;
+/** Theme cached in localStorage — applied by an inline script in app.html
+ *  before first paint so a light-theme user never sees a dark flash. */
+export function cachedTheme(): Theme {
+  try {
+    const t = localStorage.getItem(THEME_CACHE_KEY);
+    if (t === 'light' || t === 'dark') return t;
+  } catch {
+    /* private mode */
+  }
+  return 'dark';
+}
+
+function cachedToolbar(): ToolbarPrefs {
+  try {
+    const saved = JSON.parse(localStorage.getItem('documentos.toolbar') ?? 'null');
+    if (saved && (saved.mode === 'top' || saved.mode === 'left' || saved.mode === 'bottom' || saved.mode === 'custom')) {
+      return {
+        mode: saved.mode,
+        x: typeof saved.x === 'number' && Number.isFinite(saved.x) ? saved.x : 0,
+        y: typeof saved.y === 'number' && Number.isFinite(saved.y) ? saved.y : 0
+      };
+    }
+  } catch {
+    /* private mode */
+  }
+  return { mode: 'top', x: 0, y: 0 };
+}
+
+export const prefs = $state<UserPrefs>({ ...defaultPrefs(), theme: cachedTheme(), toolbar: cachedToolbar() });
+
+let loadPromise: Promise<void> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let lastSaved = '';
 
+/** Apply a theme to <html> and mirror it to localStorage for next load. */
+export function applyTheme(t: Theme): void {
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = t;
+  }
+  try {
+    localStorage.setItem(THEME_CACHE_KEY, t);
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Toggle between dark and light; persists via the normal prefs save. */
+export function toggleTheme(): void {
+  prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark';
+  applyTheme(prefs.theme);
+  scheduleSavePrefs();
+}
+
+function serialize(): string {
+  return JSON.stringify({ pen: prefs.pen, theme: prefs.theme, eraserSize: prefs.eraserSize, toolbar: prefs.toolbar });
+}
+
 /** Fetch saved prefs once at app start; falls back to defaults. */
-export async function loadPrefs(): Promise<void> {
-  if (loaded) return;
-  loaded = true;
+export function loadPrefs(): Promise<void> {
+  if (!loadPromise) loadPromise = fetchPrefs();
+  return loadPromise;
+}
+
+async function fetchPrefs(): Promise<void> {
   // if the user changed settings while the fetch was in flight, don't clobber them
-  const before = JSON.stringify(prefs.pen);
+  const beforePen = JSON.stringify(prefs.pen);
+  const beforeTheme = prefs.theme;
+  const beforeEraser = prefs.eraserSize;
+  const beforeToolbar = JSON.stringify(prefs.toolbar);
+  let serverHadTheme = false;
+  let serverHadToolbar = false;
   try {
     const res = await api.getPreferences();
-    const pen = (res.data as Partial<UserPrefs> | null)?.pen;
-    if (!pen || typeof pen !== 'object') return;
-    // validate types before merging (server stores arbitrary JSON)
-    const clean: PenPrefs = { ...defaultPrefs().pen };
-    if (typeof pen.width === 'number') clean.width = Math.min(6, Math.max(0.3, pen.width));
-    if (typeof pen.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(pen.color)) clean.color = pen.color;
-    if (typeof pen.smoothing === 'number') clean.smoothing = Math.min(1, Math.max(0, pen.smoothing));
-    if (typeof pen.pressure === 'boolean') clean.pressure = pen.pressure;
-    if (typeof pen.taper === 'boolean') clean.taper = pen.taper;
-    if (JSON.stringify(prefs.pen) === before) {
+    const data = (res.data as Partial<UserPrefs> | null) ?? {};
+    const pen = data.pen;
+    if (pen && typeof pen === 'object' && JSON.stringify(prefs.pen) === beforePen) {
+      // validate types before merging (server stores arbitrary JSON)
+      const clean: PenPrefs = { ...defaultPrefs().pen };
+      if (typeof pen.width === 'number') clean.width = Math.min(6, Math.max(0.3, pen.width));
+      if (typeof pen.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(pen.color)) clean.color = pen.color;
+      if (typeof pen.smoothing === 'number') clean.smoothing = Math.min(1, Math.max(0, pen.smoothing));
+      if (typeof pen.pressure === 'boolean') clean.pressure = pen.pressure;
+      if (typeof pen.taper === 'boolean') clean.taper = pen.taper;
+      if (pen.tip === 'fountain' || pen.tip === 'ballpoint' || pen.tip === 'brush') clean.tip = pen.tip;
       prefs.pen = clean;
-      lastSaved = JSON.stringify({ pen: clean });
-    } else {
-      lastSaved = ''; // user edited mid-flight: force-save their version next time
+    }
+    if (typeof data.eraserSize === 'number' && prefs.eraserSize === beforeEraser) {
+      prefs.eraserSize = Math.min(48, Math.max(2, data.eraserSize));
+    }
+    if ((data.theme === 'light' || data.theme === 'dark') && prefs.theme === beforeTheme) {
+      prefs.theme = data.theme;
+      serverHadTheme = true;
+    }
+    // else: server has no theme saved (legacy prefs) — keep the localStorage-
+    // cached choice instead of stomping it with the default.
+    const toolbar = data.toolbar;
+    if (toolbar && typeof toolbar === 'object' && JSON.stringify(prefs.toolbar) === beforeToolbar) {
+      const mode = toolbar.mode;
+      if (mode === 'top' || mode === 'left' || mode === 'bottom' || mode === 'custom') {
+        prefs.toolbar = {
+          mode,
+          x: typeof toolbar.x === 'number' && Number.isFinite(toolbar.x) ? toolbar.x : 0,
+          y: typeof toolbar.y === 'number' && Number.isFinite(toolbar.y) ? toolbar.y : 0
+        };
+        serverHadToolbar = true;
+      }
     }
   } catch {
     /* keep defaults */
   }
-  // remember what the server already has so loading doesn't trigger a save
-  lastSaved = JSON.stringify({ pen: prefs.pen });
+  applyTheme(prefs.theme);
+  // Remember what the server already has so loading doesn't trigger a save.
+  // If either legacy setting is missing, leave lastSaved empty so the cached
+  // choice is pushed up on the first flush (cross-device propagation).
+  lastSaved = serverHadTheme && serverHadToolbar ? serialize() : '';
 }
 
 /** Debounced save after a settings change; no-ops when nothing changed. */
@@ -62,10 +166,9 @@ export function scheduleSavePrefs(): void {
 /** Save immediately if there are unsaved changes (used on pagehide). */
 export function flushPrefs(): void {
   clearTimeout(saveTimer);
-  const data = { pen: prefs.pen };
-  const json = JSON.stringify(data);
+  const json = serialize();
   if (json === lastSaved) return;
-  void api.savePreferences(data).then(() => {
+  void api.savePreferences(JSON.parse(json)).then(() => {
     lastSaved = json;
   }).catch(() => {});
 }

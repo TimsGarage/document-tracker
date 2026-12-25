@@ -13,6 +13,15 @@
 
   const store = new LibraryStore();
 
+  const currentFolderName = $derived.by(() => {
+    if (store.selTag !== null) {
+      return store.tags.find((tag) => tag.id === store.selTag)?.name ?? 'Tagged documents';
+    }
+    if (store.selFolder === 'unfiled') return 'Unfiled';
+    if (store.selFolder === null) return 'All Documents';
+    return store.breadcrumb[store.breadcrumb.length - 1]?.name ?? 'Folder';
+  });
+
   // Phone layout: the sidebar becomes a slide-in drawer under 700px.
   let sidebarOpen = $state(false);
   // Close the drawer after any folder/tag navigation inside it.
@@ -133,6 +142,43 @@
     </header>
     {#if store.error}<div class="error-banner">{store.error}</div>{/if}
 
+    {#if !store.q.trim()}
+      <div class="library-toolbar">
+        <div class="lib-title">
+          <h1>{currentFolderName}</h1>
+          <span class="lib-stats">{store.docs.length} {store.docs.length === 1 ? 'file' : 'files'}</span>
+        </div>
+        <div class="lib-actions">
+          <button
+            class="sort-btn"
+            onclick={() => store.setSort(store.sort === 'recent' ? 'title' : 'recent')}
+            title="Sort documents"
+          >
+            <Icon name="sort" size={17} />
+            <span>{store.sort === 'recent' ? 'Recently Edited' : 'Title A–Z'}</span>
+          </button>
+          <div class="view-toggle" role="group" aria-label="Layout">
+            <button
+              class:active={store.view === 'grid'}
+              onclick={() => (store.view = 'grid')}
+              aria-label="Grid view"
+              title="Grid view"
+            >
+              <Icon name="grid_view" size={17} />
+            </button>
+            <button
+              class:active={store.view === 'list'}
+              onclick={() => (store.view = 'list')}
+              aria-label="List view"
+              title="List view"
+            >
+              <Icon name="view_list" size={17} />
+            </button>
+          </div>
+        </div>
+      </div>
+    {/if}
+
     {#if store.browseMode && store.selFolder !== null}
       <nav class="crumbs">
         <button class="crumb" onclick={() => store.openFolder(null)}>Home</button>
@@ -197,7 +243,7 @@
             <Button onclick={() => (store.selectedDocs = new Set())}>Clear</Button>
           </div>
         {/if}
-        <div class="doc-grid">
+        <div class="doc-grid" class:list={store.view === 'list'}>
           {#each store.childFolders as node (node.folder.id)}
             <FolderCard {store} {node} />
           {/each}
@@ -262,7 +308,7 @@
       z-index: 60;
       background: var(--panel);
       border-right: 1px solid var(--border);
-      box-shadow: 8px 0 32px rgba(0, 0, 0, 0.45);
+      box-shadow: var(--shadow-pop);
       transform: translateX(-105%);
       transition: transform 0.2s ease;
       overflow-y: auto;
@@ -277,7 +323,7 @@
       position: fixed;
       inset: 0;
       z-index: 55;
-      background: rgba(0, 0, 0, 0.5);
+      background: rgba(0, 0, 0, 0.4);
     }
 
     .doc-grid {
@@ -298,18 +344,20 @@
     gap: 12px;
     padding: 14px 20px;
     border-bottom: 1px solid var(--border);
-    background: var(--panel);
+    background: color-mix(in srgb, var(--panel) 95%, transparent);
+    backdrop-filter: blur(6px);
   }
 
   .main-header input[type='search'] {
     flex: 1;
     max-width: 420px;
+    min-height: 44px;
     font: inherit;
     color: var(--text);
     background: var(--panel-2);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: 8px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     outline: none;
   }
 
@@ -323,7 +371,8 @@
     gap: 6px;
     padding: 10px 20px 0;
     color: var(--muted);
-    font-size: 13px;
+    font-family: var(--font-mono);
+    font-size: 12px;
   }
 
   .crumbs .crumb {
@@ -357,10 +406,122 @@
     outline-offset: -8px;
   }
 
+  .library-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 20px 0;
+  }
+
+  .lib-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .lib-title h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lib-stats {
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .lib-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .sort-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .sort-btn:hover {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  .view-toggle {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--panel-2);
+  }
+
+  .view-toggle button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    min-height: 38px;
+    border-radius: 6px;
+    color: var(--muted);
+  }
+
+  .view-toggle button:hover {
+    color: var(--text);
+    background: var(--panel-4);
+  }
+
+  .view-toggle button.active {
+    color: var(--on-accent);
+    background: var(--accent);
+  }
+
   .doc-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 14px;
+  }
+
+  .doc-grid.list {
+    grid-template-columns: 1fr;
+  }
+
+  @media (max-width: 700px) {
+    .library-toolbar {
+      align-items: flex-start;
+      flex-wrap: wrap;
+      padding: 14px 16px 0;
+    }
+
+    .lib-title h1 {
+      font-size: 20px;
+    }
+
+    .lib-actions {
+      width: 100%;
+      justify-content: space-between;
+    }
   }
 
   .empty {
@@ -442,8 +603,9 @@
   }
 
   .error-banner {
-    background: #4c1d1d;
-    color: #fecaca;
+    background: var(--accent-soft);
+    color: var(--danger);
+    border: 1px solid var(--danger);
     padding: 10px 20px;
     font-size: 14px;
   }

@@ -32,6 +32,15 @@ describe('bundled icons', () => {
       // icon="name" (IconButton/ToolButton) and <Icon name="name">
       for (const m of text.matchAll(/icon="([a-z_]+)"/g)) used.add(m[1]);
       for (const m of text.matchAll(/<Icon name="([a-z_]+)"/g)) used.add(m[1]);
+      // icon={...} expressions may be ternaries: icon={cond ? "a" : "b"} —
+      // every branch literal must exist in ICONS (this gap let
+      // dock_to_left/width_full ship missing). Condition literals (e.g.
+      // tbMode === 'left') are mode values, not icons — skip those.
+      for (const m of text.matchAll(/icon=\{[^}]*\}/g)) {
+        for (const s of m[0].matchAll(/[?:]\s*["']([a-z_]+)["']/g)) used.add(s[1]);
+        const plain = m[0].match(/^icon=\{\s*["']([a-z_]+)["']\s*\}$/);
+        if (plain) used.add(plain[1]);
+      }
       // ternary icon names in +page.svelte: 'article' : 'text_fields' : 'picture_as_pdf'
       for (const m of text.matchAll(/'([a-z_]+)'/g)) {
         if (ICONS[m[1]]) used.add(m[1]);

@@ -1,6 +1,7 @@
 import { anchorContentPoint, clampZoom, scrollForAnchor } from '$lib/gestures';
 import * as api from '$lib/api';
 import type { EditorStore } from './store.svelte';
+import type { TbMode } from './types';
 
 // ---------- zoom ----------
 
@@ -92,8 +93,16 @@ export function gotoPage(store: EditorStore): void {
 
 // ---------- floating toolbar position (draggable, persisted) ----------
 
+const TB_CYCLE: TbMode[] = ['top', 'left', 'bottom'];
+
 export function toggleTbMode(store: EditorStore): void {
-  store.tbMode = store.tbMode === 'left' ? 'top' : 'left';
+  // cycle top -> left -> bottom -> top; a custom (dragged) position resets to top
+  if (store.tbMode === 'custom') {
+    store.tbMode = 'top';
+    return;
+  }
+  const i = TB_CYCLE.indexOf(store.tbMode);
+  store.tbMode = TB_CYCLE[(i + 1) % TB_CYCLE.length];
 }
 
 export function onGripDown(store: EditorStore, e: PointerEvent): void {
@@ -117,30 +126,6 @@ export function onGripDown(store: EditorStore, e: PointerEvent): void {
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
-}
-
-export function loadToolbarPos(store: EditorStore): void {
-  try {
-    const saved = JSON.parse(localStorage.getItem('documentos.toolbar') ?? 'null');
-    if (saved) {
-      store.tbMode = saved.mode === 'left' || saved.mode === 'custom' ? saved.mode : 'top';
-      store.tbX = Number(saved.x) || 0;
-      store.tbY = Number(saved.y) || 0;
-    }
-  } catch {
-    /* ignore */
-  }
-}
-
-export function persistToolbarPos(store: EditorStore): void {
-  try {
-    localStorage.setItem(
-      'documentos.toolbar',
-      JSON.stringify({ mode: store.tbMode, x: store.tbX, y: store.tbY })
-    );
-  } catch {
-    /* private mode */
-  }
 }
 
 // ---------- per-document reading position, persisted server-side ----------

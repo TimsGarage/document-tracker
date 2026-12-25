@@ -2,11 +2,11 @@
   import { onMount, onDestroy } from 'svelte';
   import { page } from '$app/stores';
   import { EditorStore } from '$lib/editor/store.svelte';
+  import { loadPrefs } from '$lib/prefs.svelte';
+  import { loadToolbarPos, persistToolbarPos } from '$lib/editor/toolbarPrefs';
   import { loadDocument, connectSync, disconnectSync, boostVisiblePages } from '$lib/editor/document';
   import {
     onScroll,
-    loadToolbarPos,
-    persistToolbarPos,
     loadViewState,
     applyViewState,
     persistViewState,
@@ -24,11 +24,13 @@
   } from '$lib/editor/pointer';
   import { canvasContentStyle } from '$lib/gestures';
   import { isDrawTool } from '$lib/editor/types';
+  import Icon from '$lib/components/Icon.svelte';
   import EditorHeader from '$lib/editor/EditorHeader.svelte';
   import Toolbar from '$lib/editor/Toolbar.svelte';
   import PageCanvas from '$lib/editor/PageCanvas.svelte';
 
   const store = new EditorStore(Number($page.params.id));
+  let toolbarReady = false;
 
   // CSS `zoom` is unsupported on iOS Safari < 17.4 — zoom is a pure
   // transform:scale on the content (pages always render at RENDER_SCALE), and
@@ -52,7 +54,7 @@
     void store.tbMode;
     void store.tbX;
     void store.tbY;
-    persistToolbarPos(store);
+    if (toolbarReady) persistToolbarPos(store);
   });
 
   $effect(() => {
@@ -90,7 +92,9 @@
   }
 
   onMount(async () => {
+    await loadPrefs();
     loadToolbarPos(store);
+    toolbarReady = true;
     // restore the saved zoom before rendering so pages build at that zoom
     const savedView = await loadViewState(store);
     if (savedView) store.zoom = savedView.zoom;
@@ -152,6 +156,13 @@
   {#if store.error}<div class="error-banner">{store.error}</div>{/if}
   <EditorHeader {store} />
 
+  {#if store.tbDragging}
+    <div class="dock-hint">
+      <Icon name="dock_to_bottom" size={15} />
+      <span>Drop near top, bottom, or side edge to dock</span>
+    </div>
+  {/if}
+
   <div
     class="canvas-scroll"
     class:draw-mode={isDrawTool(store.tool)}
@@ -161,6 +172,7 @@
     onpointermove={(e) => onPointerMove(store, pvFromEvent(store, e), e)}
     onpointerup={(e) => { onPointerUp(store, pvFromEvent(store, e), e); onPointerEnd(store, e); }}
     onpointercancel={(e) => { onPointerEnd(store, e); cancelDrawing(store); }}
+    onpointerleave={() => (store.hover = null)}
   >
     <div class="canvas-zoom" style:width="{zoomW}px" style:height="{zoomH}px">
       <div
@@ -227,6 +239,29 @@
        whole page column and pages flicker on iOS */
     will-change: transform;
     backface-visibility: hidden;
+  }
+
+  .dock-hint {
+    position: fixed;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    border: 1px dashed var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-2);
+    font-size: 12px;
+    font-weight: 500;
+    pointer-events: none;
+  }
+
+  :root[data-theme='light'] .dock-hint {
+    color: var(--accent);
   }
 
   .error-banner {

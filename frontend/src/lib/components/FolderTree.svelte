@@ -100,7 +100,7 @@
 
   .count {
     font-size: 11px;
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--panel-4);
     border-radius: 999px;
     padding: 1px 7px;
   }
@@ -126,7 +126,7 @@
   }
 
   .mini:hover {
-    background: rgba(0, 0, 0, 0.3);
+    background: var(--panel-4);
     color: var(--text);
   }
 

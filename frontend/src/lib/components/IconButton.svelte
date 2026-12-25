@@ -35,7 +35,7 @@
 
   .icon-btn:hover:not(:disabled) {
     color: var(--text);
-    background: #262b36;
+    background: var(--panel-4);
   }
 
   .icon-btn.danger {

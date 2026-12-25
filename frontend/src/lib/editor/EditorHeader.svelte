@@ -3,6 +3,7 @@
   import IconButton from '$lib/components/IconButton.svelte';
   import ToolButton from '$lib/components/ToolButton.svelte';
   import ToolGroup from '$lib/components/ToolGroup.svelte';
+  import ThemeToggle from '$lib/components/ThemeToggle.svelte';
   import { zoomBy, gotoPage } from './view';
   import { exportAnnotationsJson, importAnnotationsJson, exportPdfBurnIn, ocrScannedPages } from './export';
   import type { EditorStore } from './store.svelte';
@@ -40,10 +41,12 @@
     <ToolButton icon="zoom_in" title="Zoom in" onclick={() => zoomBy(store, 0.2)} />
   </ToolGroup>
 
-  <span class="presence">
+  <span class="presence" title="Sync status">
     <span class="status-dot {store.status}"></span>
     {store.status === 'live' ? `${store.presence} online` : store.status}
   </span>
+
+  <ThemeToggle />
 
   <span class="sep"></span>
   <ToolGroup label="Export / import / OCR">
@@ -84,7 +87,8 @@
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    background: var(--panel);
+    background: color-mix(in srgb, var(--panel) 95%, transparent);
+    backdrop-filter: blur(6px);
     border-bottom: 1px solid var(--border);
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -96,7 +100,9 @@
   }
 
   .doc-title {
+    font-family: var(--font-display);
     font-weight: 600;
+    font-size: 15px;
     max-width: 34vw;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -118,7 +124,9 @@
     background: transparent;
     border: none;
     color: var(--text);
-    font: inherit;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
   }
 
   .page-input::-webkit-outer-spin-button,
@@ -131,7 +139,9 @@
     min-width: 48px;
     text-align: center;
     color: var(--muted);
-    font-size: 13px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
   }
 
   .presence {
@@ -139,19 +149,25 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: 12px;
+    font-weight: 500;
     color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--border-strong);
+    white-space: nowrap;
   }
 
   .status-dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
-    background: #6b7280;
+    background: var(--muted);
   }
 
   .status-dot.live {
-    background: #22c55e;
+    background: var(--success);
   }
 
   .status-dot.connecting {
@@ -159,7 +175,7 @@
   }
 
   .status-dot.offline {
-    background: #ef4444;
+    background: var(--danger);
   }
 
   @media (max-width: 640px) {
@@ -180,7 +196,12 @@
 
     .zoom-label {
       min-width: 40px;
-      font-size: 12px;
+      font-size: 11px;
+    }
+
+    .presence {
+      padding: 5px 9px;
+      font-size: 11px;
     }
   }
 </style>

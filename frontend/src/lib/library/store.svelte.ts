@@ -13,6 +13,10 @@ export class LibraryStore {
   selFolder = $state<number | 'unfiled' | null>(null);
   selTag = $state<number | null>(null);
   q = $state('');
+  /** sort order for the document grid */
+  sort = $state<'recent' | 'title'>('recent');
+  /** grid or list layout */
+  view = $state<'grid' | 'list'>('grid');
   error = $state('');
   busy = $state(false);
   dragOver = $state(false);
@@ -127,10 +131,23 @@ export class LibraryStore {
       if (params.tagId === undefined && !params.q) {
         params.folderId = this.selFolder === null ? 'unfiled' : this.selFolder;
       }
-      this.docs = await api.listDocuments(params);
+      this.docs = this.applySort(await api.listDocuments(params));
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
     }
+  }
+
+  /** Sort docs client-side: recent = most recently edited first, title = A–Z. */
+  applySort(docs: DocumentDto[]): DocumentDto[] {
+    const arr = [...docs];
+    if (this.sort === 'title') arr.sort((a, b) => a.title.localeCompare(b.title));
+    else arr.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return arr;
+  }
+
+  setSort(sort: 'recent' | 'title'): void {
+    this.sort = sort;
+    this.docs = this.applySort(this.docs);
   }
 
   async refreshAll(): Promise<void> {
@@ -256,3 +273,18 @@ export class LibraryStore {
 export const fmtSize = (n: number): string =>
   n > 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 export const fmtDate = (iso: string): string => new Date(iso).toLocaleDateString();
+
+/** Compact relative edit time for library cards; falls back to a date for old/invalid values. */
+export const fmtRelativeDate = (iso: string): string => {
+  const then = new Date(iso).getTime();
+  if (!Number.isFinite(then)) return fmtDate(iso);
+  const elapsed = Date.now() - then;
+  const minute = 60_000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  if (elapsed >= 0 && elapsed < minute) return 'just now';
+  if (elapsed >= 0 && elapsed < hour) return `${Math.floor(elapsed / minute)}m ago`;
+  if (elapsed >= 0 && elapsed < day) return `${Math.floor(elapsed / hour)}h ago`;
+  if (elapsed >= day && elapsed < 7 * day) return `${Math.floor(elapsed / day)}d ago`;
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};

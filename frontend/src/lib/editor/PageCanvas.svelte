@@ -3,6 +3,7 @@
   import AnnotationLayer from './AnnotationLayer.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { pageOps, submitTextDraft } from './ops';
+  import { prefs } from '$lib/prefs.svelte';
   import { renderOnce } from './document';
   import { pdfToScreen } from './render';
   import type { StrokeData, TextData } from '$lib/types';
@@ -14,6 +15,9 @@
   /** margin notes strip widths in CSS px (at rendered zoom) */
   const NOTE_W_LEFT = 300;
   const NOTE_W_RIGHT = 600;
+  // The page column is zoom-scaled; keep the margin controls at their actual
+  // Stitch touch-target size instead of shrinking them with the PDF.
+  const controlScale = $derived(1 / (store.cssScale || 1));
 
   // strokes whose points fall outside the page rect are margin notes
   const marginOps = $derived(
@@ -82,26 +86,43 @@
   {#if rw}<div class="note-strip right" style:width="{rw}px"></div>{/if}
   <canvas bind:this={store.int.canvases[pv.num]}></canvas>
   <AnnotationLayer {store} {pv} {lw} {rw} />
+  {#if store.tool === 'eraser' && store.hover && store.hover.page === pv.num}
+    {@const [hx, hy] = pdfToScreen(pv, store.hover.x, store.hover.y)}
+    {@const r = prefs.eraserSize * pv.viewport.scale}
+    <div
+      class="eraser-cursor"
+      style:left="{hx - r}px"
+      style:top="{hy - r}px"
+      style:width="{2 * r}px"
+      style:height="{2 * r}px"
+    ></div>
+  {/if}
   <button
     class="note-toggle left"
     class:open={lw > 0}
+    style:transform={`scale(${controlScale})`}
+    style:transform-origin="top left"
     title="Notes strip on the left"
     onpointerdown={(e) => e.stopPropagation()}
     onpointerup={(e) => { if (e.button !== 0) return; e.stopPropagation(); store.toggleNotes(pv.num, 'left'); }}
     onclick={(e) => { if (e.detail === 0) store.toggleNotes(pv.num, 'left'); }}
   >
-    <Icon name="note_add" size={15} />
+    <Icon name={lw > 0 ? 'sticky_note_2' : 'note_add'} size={16} />
+    <span class="toggle-label">{lw > 0 ? 'Margin Open' : 'Margin'}</span>
     {#if marginOps.length}<span class="badge">{marginOps.length}</span>{/if}
   </button>
   <button
     class="note-toggle right"
     class:open={rw > 0}
+    style:transform={`scale(${controlScale})`}
+    style:transform-origin="top right"
     title="Notes strip on the right"
     onpointerdown={(e) => e.stopPropagation()}
     onpointerup={(e) => { if (e.button !== 0) return; e.stopPropagation(); store.toggleNotes(pv.num, 'right'); }}
     onclick={(e) => { if (e.detail === 0) store.toggleNotes(pv.num, 'right'); }}
   >
-    <Icon name="note_add" size={15} />
+    <Icon name={rw > 0 ? 'sticky_note_2' : 'note_add'} size={16} />
+    <span class="toggle-label">{rw > 0 ? 'Margin Open' : 'Margin'}</span>
     {#if marginOps.length}<span class="badge">{marginOps.length}</span>{/if}
   </button>
 
@@ -141,8 +162,9 @@
 <style>
   .page {
     position: relative;
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
-    background: white;
+    box-shadow: var(--shadow-lg);
+    background: var(--paper);
+    color: var(--paper-ink);
   }
 
   /* margin notes strips: extra freehand space attached to the page, same
@@ -152,8 +174,10 @@
     position: absolute;
     top: 0;
     height: 100%;
-    background: #ffffff;
-    border: 1px dashed var(--border);
+    background-color: var(--margin-strip);
+    background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+    background-size: 16px 16px;
+    border: 1px solid var(--border-strong);
     box-sizing: border-box;
   }
 
@@ -172,16 +196,21 @@
 
   .note-toggle {
     position: absolute;
-    top: 6px;
+    top: 10px;
     z-index: 6;
     display: flex;
     align-items: center;
-    gap: 3px;
-    padding: 3px 7px;
-    border-radius: 999px;
-    background: rgba(23, 26, 33, 0.75);
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--panel-2);
+    border: 1px solid var(--border-strong);
     color: var(--muted);
-    font-size: 11px;
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: var(--shadow-lg);
     opacity: 0;
     transition: opacity 0.15s;
   }
@@ -204,30 +233,48 @@
   }
 
   .note-toggle.open {
-    background: var(--accent);
-    color: white;
+    background: var(--panel-3);
+    border-color: var(--accent);
+    color: var(--accent-2);
+    font-weight: 600;
   }
 
   .note-toggle.left {
-    left: 6px;
+    left: 10px;
   }
 
   .note-toggle.right {
-    right: 6px;
+    right: 10px;
+  }
+
+  .toggle-label {
+    font-size: 12px;
+    font-weight: inherit;
+    white-space: nowrap;
   }
 
   .note-toggle .badge {
-    background: rgba(0, 0, 0, 0.35);
+    background: var(--panel-4);
     border-radius: 999px;
     padding: 0 5px;
   }
 
   .note-toggle.open .badge {
-    background: rgba(255, 255, 255, 0.25);
+    background: color-mix(in srgb, var(--on-accent) 25%, transparent);
   }
 
   canvas {
     display: block;
+  }
+
+  .eraser-cursor {
+    position: absolute;
+    border: 1.5px solid var(--accent);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    pointer-events: none;
+    z-index: 7;
+    box-sizing: border-box;
   }
 
   .textnote {

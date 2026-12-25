@@ -3,13 +3,16 @@ import { test, expect } from '@playwright/test';
 /**
  * FULL-STACK reproduction test — no API mocks.
  * Requires the real backend running on :8080 (dev mode, seeded DB) and the
- * real frontend build on :4173 (API_URL=http://localhost:8080).
- *
- * Run: npx playwright test e2e/fullstack-repro.spec.ts --project=chromium
+ * real frontend build on :4173 with API_URL=http://localhost:8080:
+ *   cd backend && DATA_DIR=/tmp/docos-repro PORT=8080 go run main.go
+ *   cd frontend && npm run build && PORT=4173 API_URL=http://localhost:8080 node build/index.js
+ *   FULLSTACK=1 npx playwright test e2e/fullstack-repro.spec.ts --project=chromium
  *
  * Doc 7 in the seeded dev DB has 26 annotations. This test asserts the whole
  * chain: DB -> REST/WS snapshot -> store.ops -> rendered SVG shapes.
  */
+const FULLSTACK = process.env.FULLSTACK === '1';
+test.skip(!FULLSTACK, 'set FULLSTACK=1 with real backend (:8080) and frontend (API_URL=http://localhost:8080) running');
 test.describe('full-stack annotation loading (no mocks)', () => {
   test('seeded annotations render on page open and survive reload', async ({ page }) => {
     const wsFrames: string[] = [];

@@ -34,7 +34,7 @@
   }
 
   .btn:hover:not(:disabled) {
-    background: #262b36;
+    background: var(--panel-4);
   }
 
   .btn.primary {
