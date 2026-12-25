@@ -58,7 +58,11 @@ func (c *Client) writePump() {
 func (c *Client) Send(env Envelope) {
 	data, err := json.Marshal(env)
 	if err != nil {
-		return
+		// Never silently drop: a failed snapshot marshal (e.g. one annotation
+		// row with invalid JSON in its data column) would otherwise leave the
+		// client "live" with zero ops and no explanation. Send an error
+		// envelope instead so the client can fall back to REST.
+		data, _ = json.Marshal(Envelope{Type: "error", Error: "failed to encode envelope: " + err.Error()})
 	}
 	if len(data) > MaxEnvelopeBytes {
 		// never silently drop: an oversized snapshot would leave the client

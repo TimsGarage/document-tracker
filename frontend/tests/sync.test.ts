@@ -305,3 +305,38 @@ describe('DocSync', () => {
     vi.advanceTimersByTime(1);
     expect(FakeSocket.instances.length).toBe(before + 1);
   });
+
+  it('REPRO studio bug: error envelope without op id + empty snapshot must fall back to REST, not sit at zero ops', async () => {
+    // Server side (proven by backend test TestSnapshotSurvivesPoisonRow): when
+    // ListAnnotations fails (e.g. one unscannable row), the WS handler sends
+    //   {"type":"error","error":"failed to load snapshot"}   (no op id)
+    //   {"type":"snapshot","ops":null}
+    // The production symptom was: pill "connected", zero annotations, new
+    // notes vanish on reopen. This test asserts the client recovers via REST.
+    __setApiBase('http://x:1');
+    const fetchSpy = vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/documents/7/annotations') && (init?.method ?? 'GET') === 'GET') {
+        return new Response(JSON.stringify([
+          op('rest-a', '2024-03-01T00:00:00Z'),
+          op('rest-b', '2024-03-01T00:00:01Z')
+        ]), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('null', { status: 204 });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const h: { ops?: OpMap } = {};
+    const { sock } = makeSync(h);
+    sock.open();
+    sock.emit({ type: 'welcome', clientId: 'srv' });
+    // the failure sequence from the server:
+    sock.emit({ type: 'error', error: 'failed to load snapshot' });
+    sock.emit({ type: 'snapshot', ops: null });
+
+    // client must recover via REST instead of sitting at zero ops
+    await vi.waitFor(() => {
+      expect(h.ops?.size).toBe(2);
+    }, { timeout: 3000 });
+    expect(h.ops?.has('rest-a')).toBe(true);
+  });

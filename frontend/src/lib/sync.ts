@@ -93,6 +93,10 @@ export class DocSync {
   private pending = new Map<string, PendingEntry>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** true after a connection-level error envelope: the next snapshot is
+   *  untrusted (server sends an empty one after a load failure) and must not
+   *  wipe local ops — REST poll delivers the truth instead. */
+  private snapshotUntrusted = false;
   readonly clientId: string = uid();
 
   constructor(
@@ -151,6 +155,13 @@ export class DocSync {
   private handle(msg: ServerEnvelope): void {
     switch (msg.type) {
       case 'snapshot': {
+        if (this.snapshotUntrusted) {
+          // Follows a connection-level error: the server could not load the
+          // snapshot and sent an empty one. Don't wipe local ops with it —
+          // the REST poll triggered by the error delivers the real state.
+          this.snapshotUntrusted = false;
+          break;
+        }
         // merge server snapshot with locally-created ops that never got sent
         let m = applySnapshot(msg.ops ?? []);
         for (const [id, p] of this.pending.entries()) {
@@ -186,11 +197,19 @@ export class DocSync {
       default:
         break; // welcome / pong
       case 'error':
-        // server rejected an op (validation/size): roll back the optimistic local copy
         if (msg.id) {
+          // server rejected an op (validation/size): roll back the optimistic local copy
           this.pending.delete(msg.id);
           this.ops = applyDelete(this.ops, msg.id);
           this.handlers.onOps(this.ops);
+        } else {
+          // Connection-level error (e.g. "failed to load snapshot": one
+          // unscannable row made ListAnnotations fail). The snapshot that
+          // follows is empty, so without a fallback the client sits "live"
+          // with zero annotations forever. Mark the snapshot as untrusted and
+          // recover via REST (no size/scan limits there).
+          this.snapshotUntrusted = true;
+          void this.poll();
         }
         break;
     }

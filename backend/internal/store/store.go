@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 
@@ -89,10 +90,44 @@ func (s *Store) UpsertAnnotation(a *models.Annotation) error {
 }
 
 // ListAnnotations returns all annotations for a document, oldest first.
+// Rows that fail to scan or hold invalid JSON are skipped (and logged)
+// instead of failing the whole query: one poison row must never take down
+// a document's annotation load — that silently zeroed every client's ops.
 func (s *Store) ListAnnotations(docID uint64) ([]models.Annotation, error) {
 	var out []models.Annotation
 	err := s.DB.Where("doc_id = ?", docID).Order("updated_at asc, created_at asc").Find(&out).Error
-	return out, err
+	if err != nil {
+		// Bulk scan failed (e.g. a legacy row whose column type the model
+		// cannot scan). Fall back to row-by-row so the bad row is skipped
+		// rather than poisoning every read of this document.
+		log.Printf("ListAnnotations doc %d: bulk scan failed (%v); scanning row-by-row", docID, err)
+		var ids []string
+		if err2 := s.DB.Model(&models.Annotation{}).Where("doc_id = ?", docID).
+			Order("updated_at asc, created_at asc").Pluck("id", &ids).Error; err2 != nil {
+			return nil, err
+		}
+		out = nil
+		for _, id := range ids {
+			var a models.Annotation
+			if err3 := s.DB.Where("id = ?", id).First(&a).Error; err3 != nil {
+				log.Printf("ListAnnotations doc %d: skipping unscannable annotation %s: %v", docID, id, err3)
+				continue
+			}
+			out = append(out, a)
+		}
+	}
+	// Filter rows whose data column holds invalid JSON (e.g. NaN coordinates
+	// from a historical bug): json.Marshal of the WS snapshot would fail on
+	// them and silently drop the entire snapshot.
+	valid := out[:0]
+	for _, a := range out {
+		if !json.Valid(a.Data) {
+			log.Printf("ListAnnotations doc %d: skipping annotation %s with invalid JSON data", docID, a.ID)
+			continue
+		}
+		valid = append(valid, a)
+	}
+	return valid, nil
 }
 
 // DeleteAnnotation removes one annotation of a document.
