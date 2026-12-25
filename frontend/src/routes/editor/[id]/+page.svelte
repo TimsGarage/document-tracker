@@ -105,14 +105,20 @@
     const pageParam = Number($page.url.searchParams.get('page'));
     const hasPageParam = pageParam >= 1 && pageParam <= store.pages.length;
     if (savedView && !hasPageParam) {
-      applyViewState(store, savedView);
+      // Don't await — blocking onMount would delay connectSync and the
+      // pagehide listener registration by up to 5s, losing saves on tab close.
+      // applyViewState sets viewRestored atomically when the restore settles;
+      // until then it stays false so no premature save can clobber the server
+      // position. If restore fails, onScroll enables saves on first user scroll.
+      void applyViewState(store, savedView);
+    } else {
+      // No saved view to restore (or deep-link wins) — safe to enable saves now.
+      store.int.viewRestored = true;
     }
     if (hasPageParam) {
       store.currentPage = pageParam;
       gotoPage(store);
     }
-    // saved view applied (or none existed) — position saves may fire now
-    store.int.viewRestored = true;
     schedulePersistView(store);
     connectSync(store);
     window.addEventListener('keydown', onKey);

@@ -86,7 +86,9 @@
     class="note-toggle left"
     class:open={lw > 0}
     title="Notes strip on the left"
-    onclick={() => store.toggleNotes(pv.num, 'left')}
+    onpointerdown={(e) => e.stopPropagation()}
+    onpointerup={(e) => { if (e.button !== 0) return; e.stopPropagation(); store.toggleNotes(pv.num, 'left'); }}
+    onclick={(e) => { if (e.detail === 0) store.toggleNotes(pv.num, 'left'); }}
   >
     <Icon name="note_add" size={15} />
     {#if marginOps.length}<span class="badge">{marginOps.length}</span>{/if}
@@ -95,7 +97,9 @@
     class="note-toggle right"
     class:open={rw > 0}
     title="Notes strip on the right"
-    onclick={() => store.toggleNotes(pv.num, 'right')}
+    onpointerdown={(e) => e.stopPropagation()}
+    onpointerup={(e) => { if (e.button !== 0) return; e.stopPropagation(); store.toggleNotes(pv.num, 'right'); }}
+    onclick={(e) => { if (e.detail === 0) store.toggleNotes(pv.num, 'right'); }}
   >
     <Icon name="note_add" size={15} />
     {#if marginOps.length}<span class="badge">{marginOps.length}</span>{/if}
@@ -185,6 +189,14 @@
   .page:hover .note-toggle,
   .note-toggle.open {
     opacity: 1;
+  }
+
+  /* Touch devices have no hover — always show the toggle buttons so they can
+     be discovered and tapped. Without this they're invisible on iPad. */
+  @media (pointer: coarse) {
+    .note-toggle {
+      opacity: 1;
+    }
   }
 
   .note-toggle:hover {

@@ -173,6 +173,7 @@ export class EditorStore {
 		scrollRaf: false,
 		lastScroll: { top: 0, left: 0 },
 		viewRestored: false,
+		restoring: false,
 		erasing: false
 	};
 

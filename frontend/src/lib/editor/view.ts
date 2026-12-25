@@ -37,6 +37,11 @@ export function onScroll(store: EditorStore): void {
     const el = store.scrollEl;
     if (!el) return;
     store.scrollTick++; // reactive scroll signal for deriveds (culling etc.)
+    // If a previous restore attempt failed (viewRestored still false) and the
+    // user is now scrolling, the DOM is clearly ready — enable saves so the
+    // position isn't lost. But never do this mid-restore: applyViewState's
+    // own scrollTop assignments fire scroll events too.
+    if (!int.viewRestored && !int.restoring) int.viewRestored = true;
     if (int.scrollingUntil > Date.now()) int.scrollingUntil = Date.now() + 250; // keep window wide while a jump scrolls
     // While the pinch preview is active the wrapper is sized content*cssScale,
     // so scrollTop is in scaled px — but pageTops/topOf are unscaled content
@@ -183,8 +188,13 @@ export async function loadViewState(store: EditorStore): Promise<SavedView | nul
 
 /** Save the current position to the server (last writer wins). Fire-and-forget.
  *  Falls back to the last observed offset when the scroll element is already
- *  unbound (teardown on SPA navigation). */
+ *  unbound (teardown on SPA navigation).
+ *
+ *  No-ops until viewRestored is true — a pagehide/visibilitychange save during
+ *  the restore window would read a clamped scrollTop (0) and clobber the
+ *  server's stored position. */
 export function persistViewState(store: EditorStore, keepalive = false): void {
+  if (!store.int.viewRestored) return;
   const el = store.scrollEl;
   // a detached element (teardown) reads scrollTop 0 — prefer the tracked
   // lastScroll unless the element is still in the document
@@ -211,21 +221,54 @@ export function schedulePersistView(store: EditorStore): void {
 }
 
 /**
- * Restore the saved scroll offset. The wrapper height is a derived value, so
- * the first frames after mount can still clamp scrollTop to 0 — retry until
- * the offset sticks (or ~1s passes), otherwise the idle save would persist 0.
+ * Restore the saved scroll offset. Returns a promise that resolves true when
+ * the offset actually stuck, false on timeout. The wrapper height is a derived
+ * value, so the first frames after mount can still clamp scrollTop to 0 — we
+ * wait for the scroll container to have enough scrollHeight before assigning,
+ * then retry until the offset sticks (or ~5s passes).
+ *
+ * Sets viewRestored atomically with clearing `restoring` — no microtask gap
+ * where a scroll event could auto-enable saves on a failed restore.
  */
-export function applyViewState(store: EditorStore, saved: SavedView): void {
-  const deadline = Date.now() + 1000;
-  store.int.scrollingUntil = deadline; // wide render window while restoring
-  const apply = () => {
-    const el = store.scrollEl;
-    if (!el) return;
-    el.scrollTop = saved.scrollTop;
-    el.scrollLeft = saved.scrollLeft;
-    if (Math.abs(el.scrollTop - saved.scrollTop) > 1 && Date.now() < deadline) {
-      requestAnimationFrame(apply);
-    }
-  };
-  requestAnimationFrame(() => requestAnimationFrame(apply));
+export function applyViewState(store: EditorStore, saved: SavedView): Promise<boolean> {
+  return new Promise((resolve) => {
+    const deadline = Date.now() + 5000;
+    store.int.scrollingUntil = deadline; // wide render window while restoring
+    store.int.restoring = true;
+    const finish = (ok: boolean) => {
+      // Set viewRestored BEFORE clearing restoring — otherwise a scroll event
+      // firing between the two sees restoring=false + viewRestored=false and
+      // wrongly auto-enables saves on a failed restore.
+      store.int.viewRestored = ok;
+      store.int.restoring = false;
+      resolve(ok);
+    };
+    const tryApply = () => {
+      const el = store.scrollEl;
+      if (!el) {
+        if (Date.now() < deadline) requestAnimationFrame(tryApply);
+        else finish(false);
+        return;
+      }
+      // Don't attempt the assignment until the container can actually scroll
+      // to the target — assigning early clamps to 0 and the retry loop may
+      // never recover if the layout settles after the deadline.
+      const maxScroll = el.scrollHeight - el.clientHeight;
+      if (maxScroll < saved.scrollTop - 1) {
+        if (Date.now() < deadline) requestAnimationFrame(tryApply);
+        else finish(false);
+        return;
+      }
+      el.scrollTop = saved.scrollTop;
+      el.scrollLeft = saved.scrollLeft;
+      if (Math.abs(el.scrollTop - saved.scrollTop) <= 1) {
+        finish(true);
+      } else if (Date.now() < deadline) {
+        requestAnimationFrame(tryApply);
+      } else {
+        finish(false);
+      }
+    };
+    requestAnimationFrame(() => requestAnimationFrame(tryApply));
+  });
 }

@@ -8,3 +8,5 @@ backend/data/
 .env
 .DS_Store
 .env.local
+frontend/test-results/
+frontend/playwright-report/

@@ -84,6 +84,10 @@ export interface EditorInternal {
    *  save may fire, or the mount-time idle save would clobber the stored
    *  position with 0 before the restore lands */
   viewRestored: boolean;
+  /** true while applyViewState is actively trying to restore the scroll
+   *  offset — onScroll must not treat restore-induced scroll events as user
+   *  interaction that enables saves */
+  restoring: boolean;
   /** eraser is only active while a pointer button is held down */
   erasing: boolean;
 }
