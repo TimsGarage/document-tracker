@@ -111,7 +111,9 @@ export function onPointerMove(store: EditorStore, pv: PageView | null, e: Pointe
     return;
   }
   if (!pv) return;
-  const [x, y] = toPdf(store, pv, e);
+  const pageEl = store.int.pageEls[pv.num];
+  const rect = (pageEl ?? (e.currentTarget as HTMLElement)).getBoundingClientRect();
+  const [x, y] = toPdf(store, pv, e, rect);
   if (store.tool === 'eraser' && int.erasing) {
     eraseAt(store, pv, { x, y }); // drag to erase continuously while held
     return;
@@ -125,20 +127,13 @@ export function onPointerMove(store: EditorStore, pv: PageView | null, e: Pointe
     // coalesced events: Apple Pencil delivers many samples per frame
     const events = e.getCoalescedEvents?.() ?? [e];
     for (const ev of events) {
-      const [px, py] = toPdf(store, pv, ev as PointerEvent);
+      const [px, py] = toPdf(store, pv, ev as PointerEvent, rect);
       // speed from RAW points (smooth.x/y hold the last raw sample), not the filtered ones
       const dt = Math.max(1, ev.timeStamp - drawing.smooth.t);
       const speed = Math.hypot(px - drawing.smooth.x, py - drawing.smooth.y) / (dt / 1000);
       const pt = prefs.pen.smoothing > 0 ? smoothStep(drawing.smooth, [px, py], ev.timeStamp, prefs.pen.smoothing) : [px, py];
       drawing.points.push(pt as [number, number]);
       drawing.widths.push(pointWidth(prefs.pen.width, ev.pressure, speed, prefs.pen.pressure, prefs.pen.tip));
-    }
-    const now = Date.now();
-    // adaptive throttle: long strokes send huge payloads, back off as they grow
-    const interval = drawing.points.length > 2000 ? 500 : 80;
-    if (now - int.lastStrokeSent > interval) {
-      int.lastStrokeSent = now;
-      sendStroke(store);
     }
   } else {
     drawing.caret = { x, y };
@@ -156,7 +151,38 @@ export function onPointerUp(store: EditorStore, pv: PageView | null, e?: Pointer
   const drawing = store.drawing;
   if (!pv || !drawing || drawing.page !== pv.num) return;
   if (drawing.kind === 'pen') {
-    const op = sendStroke(store);
+    if (e) {
+      // pointerup can be the only event that carries the final position. Flush
+      // it as a raw endpoint so the filter cannot leave a fast flick short.
+      const pageEl = store.int.pageEls[pv.num];
+      const rect = (pageEl ?? (e.currentTarget as HTMLElement)).getBoundingClientRect();
+      const [x, y] = toPdf(store, pv, e, rect);
+      const lastRaw = drawing.smooth;
+      const last = drawing.points[drawing.points.length - 1];
+      const sameRaw = Math.hypot(x - lastRaw.x, y - lastRaw.y) < 0.001;
+      const sameStored = Math.hypot(x - last[0], y - last[1]) < 0.001;
+      if (!sameRaw || !sameStored) {
+        const dt = Math.max(1, e.timeStamp - lastRaw.t);
+        const speed = Math.hypot(x - lastRaw.x, y - lastRaw.y) / (dt / 1000);
+        const w = pointWidth(prefs.pen.width, e.pressure, speed, prefs.pen.pressure, prefs.pen.tip);
+        if (sameRaw) {
+          drawing.points[drawing.points.length - 1] = [x, y];
+          drawing.widths[drawing.widths.length - 1] = w;
+        } else {
+          drawing.points.push([x, y]);
+          drawing.widths.push(w);
+        }
+      }
+      lastRaw.x = x;
+      lastRaw.y = y;
+      lastRaw.fx = x;
+      lastRaw.fy = y;
+      lastRaw.t = e.timeStamp;
+    }
+    // Hand off in one direction only: remove the live preview before the
+    // optimistic op enters store.ops, otherwise both render for a frame.
+    store.drawing = null;
+    const op = sendStroke(store, drawing);
     if (op) store.history = recordCreate(store.history, op);
     store.strokeId = null;
   } else {

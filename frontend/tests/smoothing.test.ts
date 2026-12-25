@@ -17,6 +17,12 @@ describe('smoothStep', () => {
     expect(pb[0]).toBeLessThan(pa[0]);
   });
 
+  it('large flick jumps stay responsive even with strong smoothing', () => {
+    const s = smoothInit([0, 0], 0);
+    const [x] = smoothStep(s, [100, 0], 8, 0.9);
+    expect(x).toBeGreaterThan(99);
+  });
+
   it('converges to a stationary point', () => {
     const s = smoothInit([0, 0], 0);
     let last: [number, number] = [0, 0];

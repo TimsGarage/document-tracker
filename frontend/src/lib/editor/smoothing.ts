@@ -30,7 +30,13 @@ export function smoothStep(s: SmoothState, p: [number, number], now: number, amo
   const dt = Math.max(1, now - s.t) / 1000; // seconds
   // larger tau = more smoothing; amount 0 -> tau 0 (raw passthrough), 1 -> tau 0.12s
   const tau = amount * 0.12;
-  const alpha = tau <= 0 ? 1 : 1 / (1 + tau / dt);
+  const baseAlpha = tau <= 0 ? 1 : 1 / (1 + tau / dt);
+  // A low-pass filter must not make a fast flick lag far behind the stylus.
+  // Only large jumps get a responsiveness boost; ordinary samples retain the
+  // requested smoothing strength (and small jitter remains filtered).
+  const distance = Math.hypot(p[0] - s.fx, p[1] - s.fy);
+  const boost = Math.max(0, Math.min(1, (distance - 24) / 24));
+  const alpha = Math.max(baseAlpha, boost);
   s.fx += alpha * (p[0] - s.fx);
   s.fy += alpha * (p[1] - s.fy);
   s.x = p[0];

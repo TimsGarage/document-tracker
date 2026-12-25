@@ -3,11 +3,16 @@ import type { HighlightData, StrokeData, TextData } from '$lib/types';
 import type { EditorStore } from './store.svelte';
 
 /** Client (viewport) coords -> PDF user-space point, undoing the CSS zoom preview. */
-export function toPdf(store: EditorStore, pv: PageView, e: PointerEvent): [number, number] {
-  // measure from the page element, not the event target: the annotation overlay
-  // extends into the margin note strips, so its left edge != page left edge
+export function toPdf(
+  store: EditorStore,
+  pv: PageView,
+  e: PointerEvent,
+  rect?: { left: number; top: number }
+): [number, number] {
+  // Measure once per pointer event, not once per coalesced sample. The annotation
+  // overlay extends into the margin strips, so its left edge != page left edge.
   const pageEl = store.int.pageEls[pv.num];
-  const r = (pageEl ?? (e.currentTarget as HTMLElement)).getBoundingClientRect();
+  const r = rect ?? (pageEl ?? (e.currentTarget as HTMLElement)).getBoundingClientRect();
   const s = store.cssScale;
   return pv.viewport.convertToPdfPoint((e.clientX - r.left) / s, (e.clientY - r.top) / s);
 }
@@ -19,6 +24,30 @@ export function pdfToScreen(pv: PageView, x: number, y: number): [number, number
 
 export function strokePoints(pv: PageView, d: StrokeData): string {
   return d.points.map(([x, y]) => pdfToScreen(pv, x, y).join(',')).join(' ');
+}
+
+type Point = [number, number];
+
+/** Smooth centerline for legacy constant-width strokes. */
+export function strokeCenterlinePath(pv: PageView, d: StrokeData): string {
+  return smoothOpenPath(d.points.map(([x, y]) => pdfToScreen(pv, x, y)));
+}
+
+
+const pointString = ([x, y]: Point): string => `${x.toFixed(2)},${y.toFixed(2)}`;
+const midpoint = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+/** Smooth an open polyline without adding points to the stored stroke. */
+export function smoothOpenPath(points: Point[]): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M${pointString(points[0])}`;
+  if (points.length === 2) return `M${pointString(points[0])}L${pointString(points[1])}`;
+  let path = `M${pointString(points[0])}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    path += `Q${pointString(points[i])} ${pointString(midpoint(points[i], points[i + 1]))}`;
+  }
+  const last = points[points.length - 1];
+  return `${path}Q${pointString(last)} ${pointString(last)}`;
 }
 
 /**
@@ -38,8 +67,22 @@ export function strokeOutline(pv: PageView, d: StrokeData): string {
     const r = (d.width * scale) / 2;
     return `M${x - r},${y}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0Z`;
   }
-  const left: string[] = [];
-  const right: string[] = [];
+  if (n === 2) {
+    // A flick can produce only two samples. Use a closed capsule rather than
+    // a flat, tapered quad; the caller fills this path and adds no stroke.
+    const [a, b] = pts;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const width = d.widths ? (d.widths[0] + d.widths[1]) / 2 : d.width;
+    const r = (width * scale) / 2;
+    const nx = (-dy / len) * r;
+    const ny = (dx / len) * r;
+    const p = (x: number, y: number): string => pointString([x, y]);
+    return `M${p(a[0] - nx, a[1] - ny)}L${p(b[0] - nx, b[1] - ny)}A${r},${r} 0 0 1 ${p(b[0] + nx, b[1] + ny)}L${p(a[0] + nx, a[1] + ny)}A${r},${r} 0 0 1 ${p(a[0] - nx, a[1] - ny)}Z`;
+  }
+  const left: Point[] = [];
+  const right: Point[] = [];
   for (let i = 0; i < n; i++) {
     const p = pts[i];
     const prev = pts[Math.max(0, i - 1)];
@@ -50,10 +93,16 @@ export function strokeOutline(pv: PageView, d: StrokeData): string {
     dx /= len;
     dy /= len;
     const w = half(i);
-    left.push(`${(p[0] - dy * w).toFixed(2)},${(p[1] + dx * w).toFixed(2)}`);
-    right.push(`${(p[0] + dy * w).toFixed(2)},${(p[1] - dx * w).toFixed(2)}`);
+    left.push([p[0] - dy * w, p[1] + dx * w]);
+    right.push([p[0] + dy * w, p[1] - dx * w]);
   }
-  return `M${left.join('L')}L${right.reverse().join('L')}Z`;
+  const forward = smoothOpenPath(left);
+  const backward = smoothOpenPath(right.slice().reverse());
+  const endRadius = half(n - 1);
+  const startRadius = half(0);
+  const endCap = `A${endRadius},${endRadius} 0 0 0 ${pointString(right[n - 1])}`;
+  const startCap = `A${startRadius},${startRadius} 0 0 0 ${pointString(left[0])}`;
+  return `${forward}${endCap}${backward.replace(/^M/, 'L')}${startCap}Z`;
 }
 
 export function quadPoints(pv: PageView, q: number[]): string {

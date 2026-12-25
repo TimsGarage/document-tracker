@@ -3,7 +3,7 @@
   import { pageOps, liveSelectionQuads } from './ops';
   // pointer gestures are handled at the scroll-container level (+page.svelte)
   // so page remounts mid-gesture can't break pan/pinch
-  import { strokePoints, strokeOutline, quadPoints, pdfToScreen, opScreenBBox } from './render';
+  import { strokeCenterlinePath, strokeOutline, quadPoints, pdfToScreen, opScreenBBox } from './render';
   import { prefs } from '$lib/prefs.svelte';
   import type { HighlightData, StrokeData } from '$lib/types';
   import type { PageView } from '$lib/pdf/pdf';
@@ -80,10 +80,10 @@
           onpointerdown={(e) => { if (store.tool === 'select') { e.stopPropagation(); store.selected = op.id; } }}
         />
       {:else}
-        <polyline
+        <path
           class="shape"
           class:selected={store.selected === op.id}
-          points={strokePoints(pv, d)}
+          d={strokeCenterlinePath(pv, d)}
           fill="none"
           stroke={d.color}
           stroke-width={d.width * pv.viewport.scale}
@@ -115,8 +115,8 @@
         fill={prefs.pen.color}
       />
     {:else}
-      <polyline
-        points={strokePoints(pv, { points: dd.points, color: prefs.pen.color, width: prefs.pen.width })}
+      <path
+        d={strokeCenterlinePath(pv, { points: dd.points, color: prefs.pen.color, width: prefs.pen.width })}
         fill="none"
         stroke={prefs.pen.color}
         stroke-width={prefs.pen.width * pv.viewport.scale}

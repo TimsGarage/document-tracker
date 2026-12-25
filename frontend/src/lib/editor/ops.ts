@@ -13,8 +13,7 @@ export const pageOps = (store: EditorStore, n: number): AnnotationOp[] =>
   store.opsByPage.get(n) ?? [];
 
 /** Send the in-progress stroke; returns the full op (used for undo history). */
-export function sendStroke(store: EditorStore): AnnotationOp | null {
-  const drawing = store.drawing;
+export function sendStroke(store: EditorStore, drawing = store.drawing): AnnotationOp | null {
   if (!drawing || drawing.kind !== 'pen' || !store.strokeId) return null;
   const data: StrokeData = {
     points: drawing.points.map((p) => [...p] as [number, number]),
