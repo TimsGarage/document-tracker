@@ -1,5 +1,7 @@
 import type { AnnotationOp } from './types';
-import { deleteAnnotation, listAnnotations, upsertAnnotations, wsBase } from './api';
+import { deleteAnnotation, listAnnotations, upsertAnnotations, wsBase } from './api-offline';
+import { queuePendingOp, isOnline, cacheAnnotation, removeCachedAnnotation } from './offline/store';
+import { apiBase } from './api';
 import { uid } from './util';
 
 /**
@@ -230,8 +232,23 @@ export class DocSync {
     };
     this.ops = applyOp(this.ops, full);
     this.handlers.onOps(this.ops);
-    if (this.ws && this.ws.readyState === 1) this.send({ type: 'op', op: full });
-    else {
+    if (this.ws && this.ws.readyState === 1) {
+      this.send({ type: 'op', op: full });
+    } else if (!isOnline()) {
+      // Device is offline — persist directly to IndexedDB so the op
+      // survives app closure. Skips the in-memory queue (which is lost
+      // on page unload). The connectivity handler flushes on reconnect.
+      void cacheAnnotation(full);
+      void queuePendingOp({
+        url: `${apiBase()}/api/documents/${this.docId}/annotations`,
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify([full]),
+        docId: this.docId,
+        opId: full.id,
+      });
+    } else {
+      // Online but WS down — in-memory queue, flushed by REST poll or WS reconnect
       this.pending.set(full.id, { op: full });
       if (this.pending.size > MAX_PENDING) {
         const oldest = this.pending.keys().next().value;
@@ -244,8 +261,18 @@ export class DocSync {
   sendDelete(id: string): void {
     this.ops = applyDelete(this.ops, id);
     this.handlers.onOps(this.ops);
-    if (this.ws && this.ws.readyState === 1) this.send({ type: 'delete', id });
-    else {
+    if (this.ws && this.ws.readyState === 1) {
+      this.send({ type: 'delete', id });
+    } else if (!isOnline()) {
+      void removeCachedAnnotation(id);
+      void queuePendingOp({
+        url: `${apiBase()}/api/documents/${this.docId}/annotations/${encodeURIComponent(id)}`,
+        method: 'DELETE',
+        headers: {},
+        docId: this.docId,
+        opId: id,
+      });
+    } else {
       this.pending.set(id, { deleted: true });
       if (this.pending.size > MAX_PENDING) {
         const oldest = this.pending.keys().next().value;

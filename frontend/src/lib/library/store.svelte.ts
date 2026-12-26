@@ -1,4 +1,4 @@
-import * as api from '$lib/api';
+import * as api from '$lib/api-offline';
 import { extractTextPages, renderThumbnail } from '$lib/pdf/extract';
 import { buildFolderTree, findFolderNode, folderDocCounts, folderPath } from '$lib/tree';
 import type { FolderNode } from '$lib/tree';

@@ -1,4 +1,4 @@
-import * as api from '$lib/api';
+import * as api from '$lib/api-offline';
 import type { PenTip } from '$lib/editor/smoothing';
 
 /** Customizable pen settings (stored per user on the server, cross-device). */

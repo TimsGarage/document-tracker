@@ -1,5 +1,5 @@
 import { anchorContentPoint, clampZoom, scrollForAnchor } from '$lib/gestures';
-import * as api from '$lib/api';
+import * as api from '$lib/api-offline';
 import type { EditorStore } from './store.svelte';
 import type { TbMode } from './types';
 

@@ -1,15 +1,16 @@
 import { TapuBackendAuth } from '@timsgarage/svelte-auth/backend';
 import type { TapuUser } from '@timsgarage/svelte-auth';
 import { apiBase, __setCsrfProvider } from './api';
+import { cacheSession, getCachedSession, clearCachedSession } from './offline/store';
 
 /**
  * Shared auth state for the confidential backend-for-frontend flow.
  *
- * The browser never sees OAuth tokens: login is a full-page redirect to the
- * Go backend's /auth/login, which runs the OAuth2+PKCE exchange with Tapu
- * as a confidential client and sets an HttpOnly session cookie. API calls
- * go out with credentials: 'include' and mutations carry the CSRF token
- * served by /auth/me.
+ * Offline support: after a successful login, the session (user + CSRF token)
+ * is cached in IndexedDB with an expiry. When the network is unavailable,
+ * the cached session is used so the app can boot and function offline.
+ * The HttpOnly cookie still governs actual API access — cached session is
+ * only for UI gating and CSRF token retrieval while offline.
  */
 class AuthState {
   private client = new TapuBackendAuth({ apiBaseUrl: apiBase() });
@@ -18,6 +19,7 @@ class AuthState {
   loading = $state(true);
   error = $state('');
   initialized = false;
+  private cachedCsrf = '';
 
   get authenticated(): boolean {
     return this.user !== null;
@@ -27,16 +29,29 @@ class AuthState {
     return this.user?.preferred_username || this.user?.sub || '';
   }
 
-  /** Fetch the current session from the backend. Call once on app start. */
+  /** Fetch the current session from the backend. Call once on app start.
+   *  Falls back to cached session when offline. */
   async init(): Promise<void> {
     if (this.initialized) return;
     this.initialized = true;
     this.loading = true;
     try {
       this.user = await this.client.getSession();
+      // Cache the session for offline use (24h expiry)
+      const csrf = this.client.getCsrfToken();
+      this.cachedCsrf = csrf;
+      await cacheSession(this.user, csrf, Date.now() + 24 * 60 * 60 * 1000);
     } catch (e) {
-      this.error = e instanceof Error ? e.message : 'Failed to load session';
-      this.user = null;
+      // Network failed — try cached session
+      const cached = await getCachedSession();
+      if (cached) {
+        this.user = cached.user as TapuUser & Record<string, unknown>;
+        this.cachedCsrf = cached.csrfToken;
+        this.error = '';
+      } else {
+        this.error = e instanceof Error ? e.message : 'Failed to load session';
+        this.user = null;
+      }
     } finally {
       this.loading = false;
     }
@@ -47,7 +62,7 @@ class AuthState {
     this.client.login(returnTo);
   }
 
-  /** Log out via the backend (clears the HttpOnly session cookie). */
+  /** Log out via the backend (clears the HttpOnly session cookie + cache). */
   async logout(): Promise<void> {
     try {
       await this.client.logout();
@@ -55,11 +70,18 @@ class AuthState {
       this.error = e instanceof Error ? e.message : 'Logout failed';
     }
     this.user = null;
+    this.cachedCsrf = '';
+    await clearCachedSession();
   }
 
-  /** CSRF token for mutation requests (empty until the session is loaded). */
+  /** CSRF token for mutation requests. Returns cached token when offline. */
   getCsrfToken(): string {
-    return this.client.getCsrfToken();
+    const live = this.client.getCsrfToken();
+    if (live) {
+      this.cachedCsrf = live;
+      return live;
+    }
+    return this.cachedCsrf;
   }
 }
 

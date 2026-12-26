@@ -46,6 +46,14 @@ export class PdfDoc {
     return new PdfDoc(await task.promise);
   }
 
+  /** Load from an ArrayBuffer (used when PDF is cached in IndexedDB for offline). */
+  static async loadFromBuffer(data: ArrayBuffer): Promise<PdfDoc> {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+    const task = pdfjs.getDocument({ data } as unknown as Parameters<typeof pdfjs.getDocument>[0]);
+    return new PdfDoc(await task.promise);
+  }
+
   get pageCount(): number {
     return this.proxy.numPages;
   }

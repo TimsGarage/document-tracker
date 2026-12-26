@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import * as api from '$lib/api';
+import * as api from '$lib/api-offline';
 import { DocSync } from '$lib/sync';
 import { PdfDoc, buildPageView, type PageView } from '$lib/pdf/pdf';
 import { RENDER_SCALE, type EditorStore } from './store.svelte';
@@ -11,7 +11,10 @@ export async function loadDocument(store: EditorStore): Promise<void> {
     setTimeout(() => reject(new Error('document load timed out')), 15000)
   );
   store.doc = await Promise.race([api.getDocument(store.docId), timeout]);
-  store.pdf = await Promise.race([PdfDoc.load(api.fileUrl(store.docId)), timeout]);
+  // Load PDF as a blob so it can be cached in IndexedDB for offline use
+  const blob = await Promise.race([api.getPdfBlob(store.docId), timeout]);
+  const buffer = await blob.arrayBuffer();
+  store.pdf = await Promise.race([PdfDoc.loadFromBuffer(buffer), timeout]);
   await rerender(store);
 }
 

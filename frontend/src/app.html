@@ -23,6 +23,14 @@
       }
     </script>
     <script src="/config.js"></script>
+    <script>
+      // Register service worker for offline support
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+    </script>
     <title>Documentos</title>
     <!-- home-screen / standalone (iPad "Add to Home Screen") -->
     <link rel="manifest" href="/manifest.webmanifest" />
