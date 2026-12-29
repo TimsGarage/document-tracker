@@ -132,16 +132,18 @@ things that break in practice:
 
 ## Publishing Docker images
 
-GitHub Actions workflows build and push images to GHCR on every `v*.*.*` tag
-(and on manual dispatch):
+`.github/workflows/ci.yml` runs tests on every push/PR and, on every push to
+`main`, builds and pushes images to GHCR tagged `:latest` and `:<short-sha>`
+(via `make build` / `make push`):
 
-- `.github/workflows/backend-docker.yml` → `ghcr.io/<owner>/documentos/backend`
-- `.github/workflows/frontend-docker.yml` → `ghcr.io/<owner>/documentos/frontend`
+- `ghcr.io/timsgarage/document-tracker/backend`
+- `ghcr.io/timsgarage/document-tracker/frontend`
 
 The frontend image installs `@timsgarage/svelte-auth` from GitHub Packages, so
-the `frontend-docker` workflow needs an `NPM_TOKEN` repository secret with
-`read:packages` scope. Use `docker-compose.example.yml` as the deployment
-template for the published images.
+the workflow needs an `NPM_TOKEN` repository secret with `read:packages`
+scope (passed to docker as the `npm_token` build secret). Use
+`docker-compose.example.yml` as the deployment template for the published
+images.
 
 ## Run with docker compose
 

@@ -1,6 +1,44 @@
 # Local development for Documentos.
 # Auth: with TAPU_ISSUER_URL unset, backend + frontend run in Tapu SDK dev mode.
 
+# Uniform image targets (see ../CONVENTIONS.md). CI sets TAG=<short commit hash>
+# and NPM_TOKEN (read:packages for @timsgarage/svelte-auth) on push to main.
+TAG ?= latest
+
+BACKEND_IMAGE := ghcr.io/timsgarage/document-tracker/backend
+FRONTEND_IMAGE := ghcr.io/timsgarage/document-tracker/frontend
+
+comma := ,
+NPM_SECRET := $(if $(NPM_TOKEN),--secret id=npm_token$(comma)env=NPM_TOKEN)
+
+.PHONY: build build-backend build-frontend push push-backend push-frontend up recreate local
+
+build-backend: ## Build backend image (:latest + :$(TAG))
+	docker build -t $(BACKEND_IMAGE):latest -t $(BACKEND_IMAGE):$(TAG) backend
+
+build-frontend: ## Build frontend image (:latest + :$(TAG))
+	docker build $(NPM_SECRET) -t $(FRONTEND_IMAGE):latest -t $(FRONTEND_IMAGE):$(TAG) frontend
+
+build: build-backend build-frontend ## Build all images
+
+push-backend: ## Push backend image tags
+	docker push $(BACKEND_IMAGE):latest
+	docker push $(BACKEND_IMAGE):$(TAG)
+
+push-frontend: ## Push frontend image tags
+	docker push $(FRONTEND_IMAGE):latest
+	docker push $(FRONTEND_IMAGE):$(TAG)
+
+push: push-backend push-frontend ## Push all image tags
+
+up: ## Start the compose stack (dev)
+	docker compose up -d
+
+recreate: ## Recreate the compose stack (dev)
+	docker compose up -d --force-recreate
+
+local: build recreate ## Build images and recreate the stack
+
 BACKEND_PORT ?= 8080
 FRONTEND_PORT ?= 5173
 DATA_DIR ?= ./backend/data
@@ -17,10 +55,8 @@ export FRONTEND_URL ?= http://localhost:$(FRONTEND_PORT)
 # will fail CORS; use the same host name in the browser as here.
 export CORS_ORIGIN ?= http://localhost:$(FRONTEND_PORT)
 
-.PHONY: help dev dev-backend dev-frontend seed install test test-backend test-frontend check clean docker-up docker-down docker-example build-images fmt
+.PHONY: help dev dev-backend dev-frontend seed install test test-backend test-frontend check clean docker-up docker-down docker-example fmt
 
-BACKEND_IMAGE ?= documentos-backend:latest
-FRONTEND_IMAGE ?= documentos-frontend:latest
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -64,10 +100,6 @@ docker-down: ## Stop the docker compose stack
 
 docker-example: ## Run the example production-style compose file
 	docker compose -f docker-compose.example.yml up --build
-
-build-images: ## Build the backend and frontend docker images
-	docker build -t $(BACKEND_IMAGE) ./backend
-	docker build -t $(FRONTEND_IMAGE) ./frontend
 
 clean: ## Remove local dev data (backend/data) and frontend build artifacts
 	rm -rf $(DATA_DIR) frontend/build frontend/.svelte-kit

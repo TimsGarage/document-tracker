@@ -3,11 +3,8 @@
 # Copy to docker-compose.yml (or use `docker compose -f docker-compose.example.yml up`)
 # and fill in the Tapu values in .env (see .env.example).
 #
-# The images below are placeholders — either build them locally:
-#   make build-images        # tags documentos-backend / documentos-frontend
-# or use the images published by the GitHub Actions workflows
-# (.github/workflows/*-docker.yml) on every v*.*.* tag, e.g.
-#   ghcr.io/<owner>/documentos/backend:v1.2.3
+# The images are published by .github/workflows/ci.yml on every push to main
+# (:latest and :<short-sha>), or build them locally with `make build`.
 #
 # Split-host layout (api.<domain> -> backend, <domain> -> frontend):
 #   API_URL=https://api.documents.timsalokat.dev
@@ -21,7 +18,7 @@
 
 services:
   backend:
-    image: documentos-backend:latest
+    image: ghcr.io/timsgarage/document-tracker/backend:latest
     # build: ./backend
     container_name: documentos-backend
     restart: unless-stopped
@@ -52,7 +49,7 @@ services:
       - documentos
 
   frontend:
-    image: documentos-frontend:latest
+    image: ghcr.io/timsgarage/document-tracker/frontend:latest
     # build: ./frontend
     container_name: documentos-frontend
     restart: unless-stopped
