@@ -51,7 +51,10 @@ jobs:
     # Publish :latest and :<short-sha> on every push to main (see Makefile).
     runs-on: ubuntu-latest
     needs: [backend, frontend]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Publish on pushes to main AND on manual runs against main — a manual
+    # re-run that silently skips publishing leaves :latest pointing at an
+    # older build with no error anywhere.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
       packages: write
