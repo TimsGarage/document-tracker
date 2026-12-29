@@ -1,5 +1,8 @@
 /// Documentos service worker — offline app shell + background sync
-const CACHE = 'documentos-v1';
+// Cache name is versioned: bump it whenever the caching strategy changes so
+// activate() purges stale entries (a hardcoded name once served old buggy JS
+// to clients forever, making deployments invisible to returning users).
+const CACHE = 'documentos-v2';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -61,24 +64,50 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // App shell + static assets: cache-first, network fallback
+  // App shell + static assets.
+  //
+  // Content-hashed immutable bundles (/_app/immutable/...): cache-first is
+  // safe — the filename changes with the content, and fresh HTML (see below)
+  // references the new hashes.
+  //
+  // Everything else (navigations, HTML, config.js, icons): NETWORK-FIRST.
+  // Cache-first here meant a returning client kept running the previous
+  // deployment's JS indefinitely — the fix for a bug never reached the
+  // browser. Network-first picks up each new deployment on the next load
+  // while still falling back to the cache when offline.
   if (e.request.method === 'GET') {
+    const isImmutable = url.origin === location.origin && url.pathname.startsWith('/_app/immutable/');
+    if (isImmutable) {
+      e.respondWith(
+        caches.match(e.request).then((cached) => {
+          if (cached) return cached;
+          return fetch(e.request).then((res) => {
+            if (res.ok) {
+              const clone = res.clone();
+              caches.open(CACHE).then((c) => c.put(e.request, clone));
+            }
+            return res;
+          });
+        })
+      );
+      return;
+    }
     e.respondWith(
-      caches.match(e.request).then((cached) => {
-        if (cached) return cached;
-        return fetch(e.request).then((res) => {
+      fetch(e.request)
+        .then((res) => {
           if (res.ok && url.origin === location.origin) {
             const clone = res.clone();
             caches.open(CACHE).then((c) => c.put(e.request, clone));
           }
           return res;
-        }).catch(() => {
-          if (e.request.mode === 'navigate') {
-            return caches.match('/');
-          }
-          throw new Error('offline');
-        });
-      })
+        })
+        .catch(() =>
+          caches.match(e.request).then((cached) => {
+            if (cached) return cached;
+            if (e.request.mode === 'navigate') return caches.match('/');
+            throw new Error('offline');
+          })
+        )
     );
   }
 });
