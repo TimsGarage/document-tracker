@@ -36,11 +36,21 @@ class AuthState {
     this.initialized = true;
     this.loading = true;
     try {
-      this.user = await this.client.getSession();
-      // Cache the session for offline use (24h expiry)
+      // Keep the raw (unproxied) session object: `user` is a $state field, so
+      // assigning wraps it in a deep reactive proxy, and proxies are NOT
+      // structured-cloneable — putting one into IndexedDB throws
+      // DataCloneError. Cache the raw object, then assign to state.
+      const session = await this.client.getSession();
       const csrf = this.client.getCsrfToken();
       this.cachedCsrf = csrf;
-      await cacheSession(this.user, csrf, Date.now() + 24 * 60 * 60 * 1000);
+      this.user = session;
+      // Caching is best-effort: a cache failure must never be mistaken for an
+      // auth failure (that combination caused an infinite login redirect loop).
+      try {
+        await cacheSession(session, csrf, Date.now() + 24 * 60 * 60 * 1000);
+      } catch {
+        /* offline cache unavailable — session still valid */
+      }
     } catch (e) {
       // Network failed — try cached session
       const cached = await getCachedSession();

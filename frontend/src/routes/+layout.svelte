@@ -28,12 +28,18 @@
     applyTheme(prefs.theme);
   });
 
+  // Guard: auto-redirect to login at most once per page load. If the session
+  // fetch keeps failing (or the IdP bounces us back), looping the redirect
+  // would refresh the page forever — show the error + sign-in button instead.
+  let loginRedirected = $state(false);
+
   $effect(() => {
     if (auth.loading) return;
     if (!auth.authenticated) {
       // Only redirect to login if we're online — offline with no cached
       // session means the user has never logged in on this device.
-      if (navigator.onLine) {
+      if (navigator.onLine && !loginRedirected) {
+        loginRedirected = true;
         auth.login(page.url.pathname + page.url.search);
       }
     }
@@ -49,7 +55,11 @@
     {:else}
       {#if auth.error}<p class="error">{auth.error}</p>{/if}
       {#if navigator.onLine}
-        <p>Redirecting to sign-in…</p>
+        {#if !loginRedirected}
+          <p>Redirecting to sign-in…</p>
+        {:else}
+          <p>Sign-in didn't complete. Please try again.</p>
+        {/if}
         <button onclick={() => auth.login(page.url.pathname + page.url.search)}>Sign in</button>
       {:else}
         <p class="error">You're offline and haven't signed in on this device yet.</p>

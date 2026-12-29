@@ -11,6 +11,44 @@ function hasIDB(): boolean {
   return typeof indexedDB !== 'undefined';
 }
 
+/**
+ * Deep-copy a value into a structured-cloneable plain form.
+ * Svelte 5 `$state` wraps assigned objects/arrays in reactive proxies, and
+ * proxies (at ANY depth) make IDBObjectStore.put throw DataCloneError.
+ * Built-ins that are natively cloneable (Blob, ArrayBuffer, typed arrays,
+ * Date, Map, Set, RegExp) are passed through untouched.
+ */
+export function cloneable<T>(value: T, seen = new WeakMap<object, unknown>()): T {
+  if (value === null || typeof value !== 'object') return value;
+  const v = value as unknown as object;
+  if (
+    v instanceof Blob ||
+    v instanceof ArrayBuffer ||
+    ArrayBuffer.isView(v) ||
+    v instanceof Date ||
+    v instanceof RegExp ||
+    v instanceof Map ||
+    v instanceof Set
+  ) {
+    return value;
+  }
+  const prior = seen.get(v);
+  if (prior) return prior as T;
+  if (Array.isArray(v)) {
+    const out: unknown[] = [];
+    seen.set(v, out);
+    for (const item of v) out.push(cloneable(item, seen));
+    return out as T;
+  }
+  const out: Record<string, unknown> = {};
+  seen.set(v, out);
+  for (const [k, val] of Object.entries(v)) {
+    if (typeof val === 'function' || val === undefined) continue;
+    out[k] = cloneable(val, seen);
+  }
+  return out as T;
+}
+
 function openDB(): Promise<IDBDatabase> {
   if (!hasIDB()) return Promise.reject(new Error('IndexedDB not available'));
   if (dbPromise) return dbPromise;
@@ -97,7 +135,7 @@ export const offlineDB = {
     try {
       const s = await tx(store, 'readwrite');
       return new Promise((resolve, reject) => {
-        const req = s.put(value);
+        const req = s.put(cloneable(value));
         req.onsuccess = () => resolve();
         req.onerror = () => reject(req.error);
       });
@@ -111,7 +149,7 @@ export const offlineDB = {
       return new Promise((resolve, reject) => {
         const t = db.transaction(store, 'readwrite');
         const s = t.objectStore(store);
-        for (const v of values) s.put(v);
+        for (const v of values) s.put(cloneable(v));
         t.oncomplete = () => resolve();
         t.onerror = () => reject(t.error);
       });
