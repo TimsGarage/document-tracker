@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import AnnotationLayer from './AnnotationLayer.svelte';
+  import TextLayer from './TextLayer.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { pageOps, submitTextDraft } from './ops';
   import { prefs } from '$lib/prefs.svelte';
@@ -53,7 +54,8 @@
   // only mounted (visible) pages pay for text extraction; re-run when the
   // page view object is rebuilt (zoom change). Extractions are serialized
   // through a shared chain (scheduleTextExtraction) so a window of newly
-  // mounted pages can't burst the main thread all at once.
+  // mounted pages can't burst the main thread all at once. The view is
+  // $state (see pageView.svelte.ts), so textItems updates are reactive.
   $effect(() => {
     scheduleTextExtraction(pv);
   });
@@ -88,6 +90,7 @@
   {#if lw}<div class="note-strip left" style:width="{lw}px"></div>{/if}
   {#if rw}<div class="note-strip right" style:width="{rw}px"></div>{/if}
   <canvas bind:this={store.int.canvases[pv.num]}></canvas>
+  <TextLayer {pv} />
   <AnnotationLayer {store} {pv} {lw} {rw} />
   {#if store.tool === 'eraser' && store.hover && store.hover.page === pv.num}
     {@const [hx, hy] = pdfToScreen(pv, store.hover.x, store.hover.y)}

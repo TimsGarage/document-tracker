@@ -7,6 +7,7 @@
 	import { undo, deleteSelected } from "./ops";
 	import { toggleTbMode, onGripDown } from "./view";
 	import { prefs, scheduleSavePrefs, defaultPrefs } from "$lib/prefs.svelte";
+	import { editorPrefsApplied } from "./applyPrefs";
 	import { smoothInit, smoothStep, pointWidth, taperWidths } from "./smoothing";
 	import type { EditorStore } from "./store.svelte";
 	import type { Tool } from "./types";
@@ -117,6 +118,22 @@
 		store.tool = t;
 		showSettings = false; // close the settings popover on tool change
 	};
+
+	// Persist the active tool + highlight/text colors per user (server-side,
+	// via the shared prefs blob). Only writes on actual change so the
+	// apply-on-load direction cannot ping-pong.
+	$effect(() => {
+		// Read the reactive state BEFORE the guard: an early return would record
+		// zero dependencies and the effect would never re-run (write-back dead).
+		const tool = store.tool;
+		const hl = store.hlColor;
+		const tc = store.textColor;
+		if (!editorPrefsApplied()) return; // don't clobber server prefs before they are applied
+		if (prefs.editor.tool !== tool || prefs.editor.hlColor !== hl || prefs.editor.textColor !== tc) {
+			prefs.editor = { tool, hlColor: hl, textColor: tc };
+			scheduleSavePrefs();
+		}
+	});
 </script>
 
 <div
@@ -154,13 +171,8 @@
 	<span class="sep"></span>
 
 	<ToolGroup label="Annotation tools">
-		<ToolButton
-			icon="touch_app"
-			active={store.tool === "select"}
-			onclick={() => setTool("select")}
-			title="Select / delete annotations"
-			large
-		/>
+		<!-- Order: most-used drawing tools first, select (a mode) last.
+		     Pen leads because freehand annotation is the primary action. -->
 		<ToolButton
 			icon="draw"
 			active={store.tool === "pen"}
@@ -187,6 +199,13 @@
 			active={store.tool === 'eraser'}
 			onclick={() => setTool('eraser')}
 			title="Eraser — drag over annotations to delete them"
+			large
+		/>
+		<ToolButton
+			icon="touch_app"
+			active={store.tool === "select"}
+			onclick={() => setTool("select")}
+			title="Select / delete annotations"
 			large
 		/>
 	</ToolGroup>
@@ -226,11 +245,7 @@
 	{/if}
 
 	<span class="sep"></span>
-	<IconButton
-		icon="settings"
-		title="Pen settings"
-		onclick={() => (showSettings = !showSettings)}
-	/>
+	<!-- Actions cluster with the tools; settings (rarely used) goes last. -->
 	<IconButton
 		icon="undo"
 		title="Undo (Ctrl+Z / two-finger double-tap)"
@@ -245,6 +260,11 @@
 			onclick={() => deleteSelected(store)}
 		/>
 	{/if}
+	<IconButton
+		icon="settings"
+		title="Pen settings"
+		onclick={() => (showSettings = !showSettings)}
+	/>
 	{#if store.tbDragging}
 		<span class="moving-pill">
 			<Icon name="drag_indicator" size={13} /> Moving toolbar

@@ -5,6 +5,7 @@
   import { loadPrefs } from '$lib/prefs.svelte';
   import { loadToolbarPos, persistToolbarPos } from '$lib/editor/toolbarPrefs';
   import { loadDocument, connectSync, disconnectSync, boostVisiblePages } from '$lib/editor/document';
+  import { applyEditorPrefs } from '$lib/editor/applyPrefs';
   import {
     onScroll,
     loadViewState,
@@ -93,6 +94,7 @@
 
   onMount(async () => {
     await loadPrefs();
+    applyEditorPrefs(store); // server-persisted active tool + colors
     loadToolbarPos(store);
     toolbarReady = true;
     // restore the saved zoom before rendering so pages build at that zoom

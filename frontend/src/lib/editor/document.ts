@@ -1,7 +1,8 @@
 import { tick } from 'svelte';
 import * as api from '$lib/api-offline';
 import { DocSync } from '$lib/sync';
-import { PdfDoc, buildPageView, type PageView } from '$lib/pdf/pdf';
+import { PdfDoc, type PageView } from '$lib/pdf/pdf';
+import { buildPageView } from '$lib/pdf/pageView.svelte';
 import { RENDER_SCALE, type EditorStore } from './store.svelte';
 
 /** Load document meta + PDF and build the initial page views. */

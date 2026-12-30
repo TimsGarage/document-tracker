@@ -26,6 +26,13 @@ export interface LibraryPrefs {
   view: 'grid' | 'list';
 }
 
+/** Active editor tool + per-tool colors — persisted server-side per user. */
+export interface EditorPrefs {
+  tool: 'select' | 'pen' | 'highlight' | 'text' | 'eraser';
+  hlColor: string;
+  textColor: string;
+}
+
 export interface UserPrefs {
   pen: PenPrefs;
   theme: Theme;
@@ -33,6 +40,7 @@ export interface UserPrefs {
   eraserSize: number;
   toolbar: ToolbarPrefs;
   library: LibraryPrefs;
+  editor: EditorPrefs;
 }
 
 export const defaultPrefs = (): UserPrefs => ({
@@ -40,7 +48,8 @@ export const defaultPrefs = (): UserPrefs => ({
   theme: 'dark',
   eraserSize: 6,
   toolbar: { mode: 'top', x: 0, y: 0 },
-  library: { sort: 'recent', view: 'grid' }
+  library: { sort: 'recent', view: 'grid' },
+  editor: { tool: 'pen', hlColor: '#946ff7cc', textColor: '#111827' }
 });
 
 // Declared BEFORE prefs: the prefs initializer calls cachedTheme(), which
@@ -108,7 +117,8 @@ function serialize(): string {
     theme: prefs.theme,
     eraserSize: prefs.eraserSize,
     toolbar: prefs.toolbar,
-    library: prefs.library
+    library: prefs.library,
+    editor: prefs.editor
   });
 }
 
@@ -125,9 +135,11 @@ async function fetchPrefs(): Promise<void> {
   const beforeEraser = prefs.eraserSize;
   const beforeToolbar = JSON.stringify(prefs.toolbar);
   const beforeLibrary = JSON.stringify(prefs.library);
+  const beforeEditor = JSON.stringify(prefs.editor);
   let serverHadTheme = false;
   let serverHadToolbar = false;
   let serverHadLibrary = false;
+  let serverHadEditor = false;
   try {
     const res = await api.getPreferences();
     const data = (res.data as Partial<UserPrefs> | null) ?? {};
@@ -173,6 +185,23 @@ async function fetchPrefs(): Promise<void> {
       };
       serverHadLibrary = true;
     }
+    // active editor tool + colors (validated; server stores arbitrary JSON)
+    const ed = (data as Partial<UserPrefs> | null)?.editor;
+    if (ed && typeof ed === 'object' && JSON.stringify(prefs.editor) === beforeEditor) {
+      const tool = ed.tool;
+      prefs.editor = {
+        tool: tool === 'select' || tool === 'pen' || tool === 'highlight' || tool === 'text' || tool === 'eraser'
+          ? tool
+          : 'pen',
+        hlColor: typeof ed.hlColor === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(ed.hlColor)
+          ? ed.hlColor
+          : defaultPrefs().editor.hlColor,
+        textColor: typeof ed.textColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(ed.textColor)
+          ? ed.textColor
+          : defaultPrefs().editor.textColor
+      };
+      serverHadEditor = true;
+    }
   } catch {
     /* keep defaults */
   }
@@ -180,7 +209,7 @@ async function fetchPrefs(): Promise<void> {
   // Remember what the server already has so loading doesn't trigger a save.
   // If any legacy setting is missing, leave lastSaved empty so the cached
   // choice is pushed up on the first flush (cross-device propagation).
-  lastSaved = serverHadTheme && serverHadToolbar && serverHadLibrary ? serialize() : '';
+  lastSaved = serverHadTheme && serverHadToolbar && serverHadLibrary && serverHadEditor ? serialize() : '';
 }
 
 /** Debounced save after a settings change; no-ops when nothing changed. */
