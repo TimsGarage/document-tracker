@@ -19,19 +19,28 @@ export interface ToolbarPrefs {
   y: number;
 }
 
+/** Library sort + layout — persisted server-side (cross-session, cross-device)
+ *  inside the same preferences blob as pen/toolbar settings. */
+export interface LibraryPrefs {
+  sort: 'recent' | 'title';
+  view: 'grid' | 'list';
+}
+
 export interface UserPrefs {
   pen: PenPrefs;
   theme: Theme;
   /** Eraser radius in PDF points (hit tolerance). */
   eraserSize: number;
   toolbar: ToolbarPrefs;
+  library: LibraryPrefs;
 }
 
 export const defaultPrefs = (): UserPrefs => ({
   pen: { width: 1, color: '#8b25eb', smoothing: 0.5, pressure: true, taper: true, tip: 'ballpoint' },
   theme: 'dark',
   eraserSize: 6,
-  toolbar: { mode: 'top', x: 0, y: 0 }
+  toolbar: { mode: 'top', x: 0, y: 0 },
+  library: { sort: 'recent', view: 'grid' }
 });
 
 // Declared BEFORE prefs: the prefs initializer calls cachedTheme(), which
@@ -94,7 +103,13 @@ export function toggleTheme(): void {
 }
 
 function serialize(): string {
-  return JSON.stringify({ pen: prefs.pen, theme: prefs.theme, eraserSize: prefs.eraserSize, toolbar: prefs.toolbar });
+  return JSON.stringify({
+    pen: prefs.pen,
+    theme: prefs.theme,
+    eraserSize: prefs.eraserSize,
+    toolbar: prefs.toolbar,
+    library: prefs.library
+  });
 }
 
 /** Fetch saved prefs once at app start; falls back to defaults. */
@@ -109,8 +124,10 @@ async function fetchPrefs(): Promise<void> {
   const beforeTheme = prefs.theme;
   const beforeEraser = prefs.eraserSize;
   const beforeToolbar = JSON.stringify(prefs.toolbar);
+  const beforeLibrary = JSON.stringify(prefs.library);
   let serverHadTheme = false;
   let serverHadToolbar = false;
+  let serverHadLibrary = false;
   try {
     const res = await api.getPreferences();
     const data = (res.data as Partial<UserPrefs> | null) ?? {};
@@ -147,14 +164,23 @@ async function fetchPrefs(): Promise<void> {
         serverHadToolbar = true;
       }
     }
+    // library sort + layout (validated; server stores arbitrary JSON)
+    const lib = (data as Partial<UserPrefs> | null)?.library;
+    if (lib && typeof lib === 'object' && JSON.stringify(prefs.library) === beforeLibrary) {
+      prefs.library = {
+        sort: lib.sort === 'title' ? 'title' : 'recent',
+        view: lib.view === 'list' ? 'list' : 'grid'
+      };
+      serverHadLibrary = true;
+    }
   } catch {
     /* keep defaults */
   }
   applyTheme(prefs.theme);
   // Remember what the server already has so loading doesn't trigger a save.
-  // If either legacy setting is missing, leave lastSaved empty so the cached
+  // If any legacy setting is missing, leave lastSaved empty so the cached
   // choice is pushed up on the first flush (cross-device propagation).
-  lastSaved = serverHadTheme && serverHadToolbar ? serialize() : '';
+  lastSaved = serverHadTheme && serverHadToolbar && serverHadLibrary ? serialize() : '';
 }
 
 /** Debounced save after a settings change; no-ops when nothing changed. */

@@ -6,6 +6,7 @@
   import ThemeToggle from '$lib/components/ThemeToggle.svelte';
   import { zoomBy, gotoPage } from './view';
   import { exportAnnotationsJson, importAnnotationsJson, exportPdfBurnIn, ocrScannedPages } from './export';
+  import { loadLibraryUrl } from '$lib/library/returnState';
   import type { EditorStore } from './store.svelte';
 
   let { store }: { store: EditorStore } = $props();
@@ -13,10 +14,16 @@
   let importInput: HTMLInputElement;
   let ocrBusy = $state(false);
   let ocrProgress = $state('');
+
+  /** Back to the library view the user came from (folder + filters + scroll
+   *  are restored there) — per-session memory, falls back to the root. */
+  function backToLibrary(): void {
+    goto(loadLibraryUrl() ?? '/');
+  }
 </script>
 
 <header class="app-header">
-  <IconButton icon="arrow_back" title="Back to library" onclick={() => goto('/')} />
+  <IconButton icon="arrow_back" title="Back to library" onclick={backToLibrary} />
   <span class="doc-title" title={store.doc?.title}>{store.doc?.title ?? '…'}</span>
   <span class="sep"></span>
 

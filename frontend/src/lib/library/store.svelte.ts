@@ -1,6 +1,7 @@
 import * as api from '$lib/api-offline';
 import { extractTextPages, renderThumbnail } from '$lib/pdf/extract';
 import { buildFolderTree, findFolderNode, folderDocCounts, folderPath } from '$lib/tree';
+import { prefs, scheduleSavePrefs } from '$lib/prefs.svelte';
 import type { FolderNode } from '$lib/tree';
 import type { DocumentDto, Folder, Tag } from '$lib/types';
 
@@ -147,6 +148,22 @@ export class LibraryStore {
 
   setSort(sort: 'recent' | 'title'): void {
     this.sort = sort;
+    this.docs = this.applySort(this.docs);
+    // Persist server-side (cross-session) via the shared preferences blob
+    prefs.library.sort = sort;
+    scheduleSavePrefs();
+  }
+
+  setView(view: 'grid' | 'list'): void {
+    this.view = view;
+    prefs.library.view = view;
+    scheduleSavePrefs();
+  }
+
+  /** Adopt the server-persisted library prefs (called once prefs have loaded). */
+  applyPrefs(): void {
+    this.sort = prefs.library.sort;
+    this.view = prefs.library.view;
     this.docs = this.applySort(this.docs);
   }
 

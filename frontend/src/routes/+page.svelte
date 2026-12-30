@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '$lib/components/Icon.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -10,6 +10,8 @@
   import TagModal from '$lib/library/TagModal.svelte';
   import EditDocModal from '$lib/library/EditDocModal.svelte';
   import { LibraryStore } from '$lib/library/store.svelte';
+  import { loadPrefs } from '$lib/prefs.svelte';
+  import { saveLibraryUrl, loadViewScroll, saveViewScroll, viewKey } from '$lib/library/returnState';
 
   const store = new LibraryStore();
 
@@ -78,7 +80,8 @@
 
   // user-driven state changes -> history entry. Folder/tag jumps push (back
   // button steps out of the folder); search text replaces (no per-keystroke
-  // history spam).
+  // history spam). The URL is also remembered per session so the editor's
+  // back button returns to this exact view (folder + filters) after a PDF.
   let prevNav = { folder: null as number | 'unfiled' | null, tag: null as number | null };
   $effect(() => {
     const f = store.selFolder;
@@ -89,18 +92,48 @@
       return;
     }
     const url = stateToUrl();
+    saveLibraryUrl(url);
     if (url === window.location.pathname + window.location.search) return;
     const navChanged = f !== prevNav.folder || t !== prevNav.tag;
     history[navChanged ? 'pushState' : 'replaceState'](null, '', url);
     prevNav = { folder: f, tag: t };
   });
 
+  // ---------- per-session scroll memory ----------
+  // The scroll offset of each library view (folder/tag/search) is saved while
+  // scrolling and restored when returning from a PDF — client-side only,
+  // lives in sessionStorage and dies with the tab session.
+  let docArea: HTMLElement | undefined;
+  let scrollRaf = false;
+
+  const currentViewKey = (): string => viewKey(store.selFolder, store.selTag, store.q);
+
+  function onDocScroll(): void {
+    if (scrollRaf) return;
+    scrollRaf = true;
+    requestAnimationFrame(() => {
+      scrollRaf = false;
+      if (docArea) saveViewScroll(currentViewKey(), docArea.scrollTop);
+    });
+  }
+
   onMount(() => {
     urlToState(); // deep link / refresh with ?folder=&tag=&q=
     window.addEventListener('popstate', onPop);
-    void store.refreshAll();
+    void init();
     return () => window.removeEventListener('popstate', onPop);
   });
+
+  async function init(): Promise<void> {
+    // server-persisted sort + layout first, so the first paint is already
+    // sorted the way the user left it (cross-session, cross-device)
+    await loadPrefs();
+    store.applyPrefs();
+    await store.refreshAll();
+    // returning from a PDF (or a reload): restore this view's scroll offset
+    await tick();
+    if (docArea) docArea.scrollTop = loadViewScroll(currentViewKey());
+  }
 
   function onPop(): void {
     restoring = true;
@@ -160,7 +193,7 @@
           <div class="view-toggle" role="group" aria-label="Layout">
             <button
               class:active={store.view === 'grid'}
-              onclick={() => (store.view = 'grid')}
+              onclick={() => store.setView('grid')}
               aria-label="Grid view"
               title="Grid view"
             >
@@ -168,7 +201,7 @@
             </button>
             <button
               class:active={store.view === 'list'}
-              onclick={() => (store.view = 'list')}
+              onclick={() => store.setView('list')}
               aria-label="List view"
               title="List view"
             >
@@ -196,6 +229,8 @@
     <div
       class="doc-area"
       class:drag={store.dragOver}
+      bind:this={docArea}
+      onscroll={onDocScroll}
       ondragover={(e) => { e.preventDefault(); store.dragOver = true; }}
       ondragleave={() => (store.dragOver = false)}
       ondrop={(e) => { e.preventDefault(); store.dragOver = false; store.onUpload(e.dataTransfer?.files ?? null); }}
