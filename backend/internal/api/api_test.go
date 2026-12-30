@@ -731,6 +731,12 @@ func TestSearchAndTextAndThumb(t *testing.T) {
 	}
 
 	// thumbnail round-trip
+	// owner asks for a thumbnail before one exists: 204, not 404 — a missing
+	// optional preview is not an error (keeps error logs clean)
+	rec = do(t, r, http.MethodGet, base+"/thumb", nil, "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("missing thumb should be 204, got %d", rec.Code)
+	}
 	png := []byte{0x89, 'P', 'N', 'G', 1, 2, 3}
 	req := httptest.NewRequest(http.MethodPost, base+"/thumb", bytes.NewReader(png))
 	req.Header.Set("Authorization", "Bearer "+testToken)
@@ -755,7 +761,7 @@ func TestSearchAndTextAndThumb(t *testing.T) {
 	}
 	rec = do(t, bobH, http.MethodGet, base+"/thumb", nil, "")
 	if rec.Code != http.StatusNotFound {
-		t.Fatalf("bob thumb should 404, got %d", rec.Code)
+		t.Fatalf("bob thumb should 404 (not his document), got %d", rec.Code)
 	}
 
 	// deleting the doc removes pages + thumb

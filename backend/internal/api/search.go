@@ -184,7 +184,12 @@ func (s *Server) GetThumbnail(c *gin.Context) {
 	}
 	path := s.thumbPath(id)
 	if _, err := os.Stat(path); err != nil {
-		fail(c, http.StatusNotFound, "no thumbnail")
+		// The document exists but the optional preview does not (yet).
+		// Answer 204 No Content instead of 404: a missing thumbnail is not
+		// an error, and 404s here flooded the logs for every document
+		// without a preview. The web client treats 204 as "no image" and
+		// generates + uploads a thumbnail on demand, exactly as before.
+		c.Status(http.StatusNoContent)
 		return
 	}
 	c.Header("Cache-Control", "public, max-age=3600")
