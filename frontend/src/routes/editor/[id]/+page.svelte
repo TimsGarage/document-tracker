@@ -4,7 +4,12 @@
   import { EditorStore } from '$lib/editor/store.svelte';
   import { loadPrefs } from '$lib/prefs.svelte';
   import { loadToolbarPos, persistToolbarPos } from '$lib/editor/toolbarPrefs';
-  import { loadDocument, connectSync, disconnectSync, boostVisiblePages } from '$lib/editor/document';
+  import {
+    loadDocument,
+    connectSync,
+    disconnectSync,
+    boostVisiblePages
+  } from '$lib/editor/document';
   import { applyEditorPrefs } from '$lib/editor/applyPrefs';
   import {
     onScroll,
@@ -39,7 +44,9 @@
   // no DOM measurement / ResizeObserver is needed and scroll offsets are always
   // scaled px = content px × cssScale.
   const cssScale = $derived(store.renderedZoom > 0 ? store.zoom / store.renderedZoom : 1);
-  const zoomW = $derived(Math.max(store.contentSize.w * cssScale, store.scrollEl?.clientWidth ?? 0));
+  const zoomW = $derived(
+    Math.max(store.contentSize.w * cssScale, store.scrollEl?.clientWidth ?? 0)
+  );
   const zoomH = $derived(store.contentSize.h * cssScale);
 
   // on zoom change: persist the view, and after the gesture rests give visible
@@ -172,20 +179,33 @@
     onscroll={() => onScroll(store)}
     onpointerdown={(e) => onPointerDown(store, pvFromEvent(store, e), e)}
     onpointermove={(e) => onPointerMove(store, pvFromEvent(store, e), e)}
-    onpointerup={(e) => { onPointerUp(store, pvFromEvent(store, e), e); onPointerEnd(store, e); }}
-    onpointercancel={(e) => { onPointerEnd(store, e); cancelDrawing(store); }}
+    onpointerup={(e) => {
+      onPointerUp(store, pvFromEvent(store, e), e);
+      onPointerEnd(store, e);
+    }}
+    onpointercancel={(e) => {
+      onPointerEnd(store, e);
+      cancelDrawing(store);
+    }}
     onpointerleave={() => (store.hover = null)}
   >
     <div class="canvas-zoom" style:width="{zoomW}px" style:height="{zoomH}px">
       <div
         class="canvas-content"
-        style="{canvasContentStyle(store.zoom, store.renderedZoom)}transform:scale({cssScale});transform-origin:top center"
+        style="{canvasContentStyle(
+          store.zoom,
+          store.renderedZoom
+        )}transform:scale({cssScale});transform-origin:top center"
       >
-        {#if store.visibleWindow.topPad > 0}<div style:height="{store.visibleWindow.topPad}px"></div>{/if}
+        {#if store.visibleWindow.topPad > 0}<div
+            style:height="{store.visibleWindow.topPad}px"
+          ></div>{/if}
         {#each store.visiblePages as pv (pv.num)}
           <PageCanvas {store} {pv} />
         {/each}
-        {#if store.visibleWindow.bottomPad > 0}<div style:height="{store.visibleWindow.bottomPad}px"></div>{/if}
+        {#if store.visibleWindow.bottomPad > 0}<div
+            style:height="{store.visibleWindow.bottomPad}px"
+          ></div>{/if}
       </div>
     </div>
   </div>

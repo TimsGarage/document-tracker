@@ -3,7 +3,14 @@
   import { pageOps, liveSelectionQuads } from './ops';
   // pointer gestures are handled at the scroll-container level (+page.svelte)
   // so page remounts mid-gesture can't break pan/pinch
-  import { strokeCenterlinePath, strokeOutline, strokeLivePath, quadPoints, pdfToScreen, opScreenBBox } from './render';
+  import {
+    strokeCenterlinePath,
+    strokeOutline,
+    strokeLivePath,
+    quadPoints,
+    pdfToScreen,
+    opScreenBBox
+  } from './render';
   import { prefs } from '$lib/prefs.svelte';
   import type { HighlightData, StrokeData } from '$lib/types';
   import type { PageView } from '$lib/pdf/pdf';
@@ -63,7 +70,13 @@
     {#if cr}
       {@const [hx1, hy1] = pdfToScreen(pv, cr.x, rectTop(cr))}
       {@const [hx2, hy2] = pdfToScreen(pv, rectRight(cr), cr.y)}
-      <rect class="hover-char" x={hx1} y={hy1} width={Math.max(1, hx2 - hx1)} height={Math.max(1, hy2 - hy1)} />
+      <rect
+        class="hover-char"
+        x={hx1}
+        y={hy1}
+        width={Math.max(1, hx2 - hx1)}
+        height={Math.max(1, hy2 - hy1)}
+      />
       <rect class="hover-char-bar" x={hx1} y={hy2 - 2} width={Math.max(1, hx2 - hx1)} height="2" />
     {/if}
   {/if}
@@ -77,7 +90,12 @@
           class:selected={store.selected === op.id}
           d={strokeOutline(pv, d)}
           fill={d.color}
-          onpointerdown={(e) => { if (store.tool === 'select') { e.stopPropagation(); store.selected = op.id; } }}
+          onpointerdown={(e) => {
+            if (store.tool === 'select') {
+              e.stopPropagation();
+              store.selected = op.id;
+            }
+          }}
         />
       {:else}
         <path
@@ -89,7 +107,12 @@
           stroke-width={d.width * pv.viewport.scale}
           stroke-linecap="round"
           stroke-linejoin="round"
-          onpointerdown={(e) => { if (store.tool === 'select') { e.stopPropagation(); store.selected = op.id; } }}
+          onpointerdown={(e) => {
+            if (store.tool === 'select') {
+              e.stopPropagation();
+              store.selected = op.id;
+            }
+          }}
         />
       {/if}
     {:else if op.kind === 'highlight'}
@@ -101,7 +124,12 @@
           points={quadPoints(pv, q)}
           fill={d.color}
           opacity="0.45"
-          onpointerdown={(e) => { if (store.tool === 'select') { e.stopPropagation(); store.selected = op.id; } }}
+          onpointerdown={(e) => {
+            if (store.tool === 'select') {
+              e.stopPropagation();
+              store.selected = op.id;
+            }
+          }}
         />
       {/each}
     {/if}

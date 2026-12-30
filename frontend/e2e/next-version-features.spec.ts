@@ -14,9 +14,9 @@ test.describe('toolbar order', () => {
     await page.goto('/editor/1');
     await page.waitForSelector('.page', { timeout: 15000 });
 
-    const titles = await page.locator('.floating-toolbar .tool-btn').evaluateAll((els) =>
-      els.map((e) => e.getAttribute('title'))
-    );
+    const titles = await page
+      .locator('.floating-toolbar .tool-btn')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('title')));
     expect(titles[0]).toBe('Pen (freehand)');
     expect(titles[titles.length - 1]).toBe('Select / delete annotations');
     expect(titles).toEqual([
@@ -28,9 +28,9 @@ test.describe('toolbar order', () => {
     ]);
 
     // action order: undo before settings
-    const iconTitles = await page.locator('.floating-toolbar .icon-btn').evaluateAll((els) =>
-      els.map((e) => e.getAttribute('title'))
-    );
+    const iconTitles = await page
+      .locator('.floating-toolbar .icon-btn')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('title')));
     const undoIdx = iconTitles.findIndex((t) => t?.startsWith('Undo'));
     const settingsIdx = iconTitles.findIndex((t) => t === 'Pen settings');
     expect(undoIdx).toBeGreaterThanOrEqual(0);
@@ -95,7 +95,10 @@ test.describe('PDF text layer (browser Ctrl+F)', () => {
     expect(text!.trim().length).toBeGreaterThan(0);
     const color = await first.evaluate((el) => getComputedStyle(el).color);
     expect(color).toBe('rgba(0, 0, 0, 0)');
-    const pe = await page.locator('.text-layer').first().evaluate((el) => getComputedStyle(el).pointerEvents);
+    const pe = await page
+      .locator('.text-layer')
+      .first()
+      .evaluate((el) => getComputedStyle(el).pointerEvents);
     expect(pe).toBe('none');
 
     // the layer's text is what browser find-in-page searches: assert the

@@ -2,7 +2,9 @@ import { test, expect } from '@playwright/test';
 import { mockEditorApi } from './mock-api';
 
 test.describe('eraser tool', () => {
-  test('shows size presets when active and a preview circle that scales with them', async ({ page }) => {
+  test('shows size presets when active and a preview circle that scales with them', async ({
+    page
+  }) => {
     await mockEditorApi(page);
     await page.goto('/editor/1');
     await page.waitForSelector('.page', { timeout: 15000 });

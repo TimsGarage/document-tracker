@@ -13,21 +13,25 @@ const SHELL = [
   '/icon-192.png',
   '/icon-512.png',
   '/config.js',
-  'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+  'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap'
 ];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE).then((c) =>
-      // Cache individually so one failure doesn't abort the whole install
-      Promise.allSettled(SHELL.map((url) => c.add(url)))
-    ).then(() => self.skipWaiting())
+    caches
+      .open(CACHE)
+      .then((c) =>
+        // Cache individually so one failure doesn't abort the whole install
+        Promise.allSettled(SHELL.map((url) => c.add(url)))
+      )
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys()
+    caches
+      .keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
@@ -46,21 +50,23 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       caches.match(e.request).then((cached) => {
         if (cached) return cached;
-        return fetch(e.request).then((res) => {
-          if (res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE).then((c) => c.put(e.request, clone));
-          }
-          return res;
-        }).catch(() => {
-          // Return a minimal fallback CSS if fonts fail offline
-          if (url.hostname === 'fonts.googleapis.com') {
-            return new Response('/* offline: fonts unavailable */', {
-              headers: { 'content-type': 'text/css' },
-            });
-          }
-          throw new Error('offline');
-        });
+        return fetch(e.request)
+          .then((res) => {
+            if (res.ok) {
+              const clone = res.clone();
+              caches.open(CACHE).then((c) => c.put(e.request, clone));
+            }
+            return res;
+          })
+          .catch(() => {
+            // Return a minimal fallback CSS if fonts fail offline
+            if (url.hostname === 'fonts.googleapis.com') {
+              return new Response('/* offline: fonts unavailable */', {
+                headers: { 'content-type': 'text/css' }
+              });
+            }
+            throw new Error('offline');
+          });
       })
     );
     return;
@@ -78,7 +84,8 @@ self.addEventListener('fetch', (e) => {
   // browser. Network-first picks up each new deployment on the next load
   // while still falling back to the cache when offline.
   if (e.request.method === 'GET') {
-    const isImmutable = url.origin === location.origin && url.pathname.startsWith('/_app/immutable/');
+    const isImmutable =
+      url.origin === location.origin && url.pathname.startsWith('/_app/immutable/');
     if (isImmutable) {
       e.respondWith(
         caches.match(e.request).then((cached) => {

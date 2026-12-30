@@ -4,7 +4,7 @@ import { mockEditorApi } from './mock-api';
 test.describe('position restore', () => {
   test('restores saved scroll position on open', async ({ page }) => {
     const api = await mockEditorApi(page, {
-      initialPosition: { scrollTop: 2000, scrollLeft: 0, zoom: 1.4 },
+      initialPosition: { scrollTop: 2000, scrollLeft: 0, zoom: 1.4 }
     });
 
     await page.goto('/editor/1');
@@ -42,11 +42,13 @@ test.describe('position restore', () => {
     expect(last.scrollTop).toBeGreaterThan(2500);
   });
 
-  test('restore → scroll → reload restores the NEW position (regression: stale restore clobber)', async ({ page }) => {
+  test('restore → scroll → reload restores the NEW position (regression: stale restore clobber)', async ({
+    page
+  }) => {
     // Simulates the user report: session 1 saves p30, session 2 opens at p30,
     // scrolls to p60, session 3 must open at p60 — not p30.
     const api = await mockEditorApi(page, {
-      initialPosition: { scrollTop: 1000, scrollLeft: 0, zoom: 1.4 },
+      initialPosition: { scrollTop: 1000, scrollLeft: 0, zoom: 1.4 }
     });
 
     // Session 2: open (restores to 1000), scroll to 5000
@@ -88,7 +90,7 @@ test.describe('position restore', () => {
   test('failed restore does NOT clobber server position with 0', async ({ page }) => {
     // Save a good position on the server
     const api = await mockEditorApi(page, {
-      initialPosition: { scrollTop: 3000, scrollLeft: 0, zoom: 1.4 },
+      initialPosition: { scrollTop: 3000, scrollLeft: 0, zoom: 1.4 }
     });
 
     await page.goto('/editor/1');

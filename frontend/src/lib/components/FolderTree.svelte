@@ -29,7 +29,12 @@
       <div
         class="row"
         class:active={selected === node.folder.id}
-        ondragover={(e) => { if (onmove) { e.preventDefault(); e.dataTransfer!.dropEffect = 'move'; } }}
+        ondragover={(e) => {
+          if (onmove) {
+            e.preventDefault();
+            e.dataTransfer!.dropEffect = 'move';
+          }
+        }}
         ondrop={(e) => {
           if (!onmove) return;
           e.preventDefault();
@@ -48,13 +53,25 @@
           <button class="mini" title="New subfolder" onclick={() => onaddchild(node.folder.id)}>
             <Icon name="add" size={15} />
           </button>
-          <button class="mini danger" title="Delete folder" onclick={() => ondelete(node.folder.id)}>
+          <button
+            class="mini danger"
+            title="Delete folder"
+            onclick={() => ondelete(node.folder.id)}
+          >
             <Icon name="close" size={15} />
           </button>
         </span>
       </div>
       {#if node.children.length}
-        <FolderTree nodes={node.children} {selected} {counts} {onselect} {onaddchild} {ondelete} {onmove} />
+        <FolderTree
+          nodes={node.children}
+          {selected}
+          {counts}
+          {onselect}
+          {onaddchild}
+          {ondelete}
+          {onmove}
+        />
       {/if}
     </li>
   {/each}

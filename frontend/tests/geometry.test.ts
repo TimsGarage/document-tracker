@@ -17,7 +17,13 @@ import {
   type TextItemLike
 } from '../src/lib/pdf/geometry';
 
-const item = (x: number, y: number, w: number, h: number, str = 'x'): TextItemLike & { str: string } => ({
+const item = (
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  str = 'x'
+): TextItemLike & { str: string } => ({
   rect: { x, y, w, h },
   str
 });
@@ -181,7 +187,11 @@ describe('textItemToPdfRect (real pdf.js item shapes)', () => {
   // captured from pdf.js getTextContent() on a real PDF:
   // "Hello World" at BT /F1 24 Tf 100 700 Td -> transform [24,0,0,24,100,700], width 124.008, height 24
   it('maps an unscaled horizontal item to its PDF-space rect', () => {
-    const rect = textItemToPdfRect({ transform: [24, 0, 0, 24, 100, 700], width: 124.008, height: 24 });
+    const rect = textItemToPdfRect({
+      transform: [24, 0, 0, 24, 100, 700],
+      width: 124.008,
+      height: 24
+    });
     expect(rect.x).toBeCloseTo(100);
     expect(rect.y).toBeCloseTo(700);
     expect(rect.w).toBeCloseTo(124.008);
@@ -195,7 +205,11 @@ describe('textItemToPdfRect (real pdf.js item shapes)', () => {
 
   it('handles rotated text via the transform (90 degrees)', () => {
     // text space rotated: (1,0) maps to (0, s) in pdf space
-    const rect = textItemToPdfRect({ transform: [0, 24, -24, 0, 100, 700], width: 124, height: 24 });
+    const rect = textItemToPdfRect({
+      transform: [0, 24, -24, 0, 100, 700],
+      width: 124,
+      height: 24
+    });
     // box spans y from 700 to 700+124, x from 100-24 to 100
     expect(rect.x).toBeCloseTo(76);
     expect(rect.y).toBeCloseTo(700);
@@ -204,7 +218,10 @@ describe('textItemToPdfRect (real pdf.js item shapes)', () => {
   });
 
   it('end-to-end: marking across the probe text snaps to character edges', () => {
-    const it = { str: 'Hello World', rect: textItemToPdfRect({ transform: [24, 0, 0, 24, 100, 700], width: 124.008, height: 24 }) };
+    const it = {
+      str: 'Hello World',
+      rect: textItemToPdfRect({ transform: [24, 0, 0, 24, 100, 700], width: 124.008, height: 24 })
+    };
     // mark from x=110 to x=200 on the line (y=705); 11 chars, cw = 124.008/11 ≈ 11.273
     const quads = selectionQuads([it], { x: 110, y: 705 }, { x: 200, y: 705 });
     expect(quads).toHaveLength(1);
@@ -217,10 +234,7 @@ describe('textItemToPdfRect (real pdf.js item shapes)', () => {
 });
 
 describe('snapToText', () => {
-  const items = [
-    item(0, 700, 100, 12, 'line1'),
-    item(0, 680, 80, 12, 'line2')
-  ];
+  const items = [item(0, 700, 100, 12, 'line1'), item(0, 680, 80, 12, 'line2')];
 
   it('snaps to baseline with clamped x inside the item', () => {
     expect(snapToText(items, { x: 40, y: 705 })).toEqual({ x: 40, y: 700 });

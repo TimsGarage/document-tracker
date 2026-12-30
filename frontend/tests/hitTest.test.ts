@@ -31,7 +31,13 @@ const text = (x: number, y: number, t: string, size = 12): AnnotationOp => ({
 
 describe('hitTestOp (eraser)', () => {
   it('hits a stroke near its segments, respecting pen width', () => {
-    const op = stroke([[0, 0], [100, 0]], 8);
+    const op = stroke(
+      [
+        [0, 0],
+        [100, 0]
+      ],
+      8
+    );
     expect(hitTestOp(op, { x: 50, y: 3 })).toBe(true); // within width/2=4
     expect(hitTestOp(op, { x: 50, y: 10 })).toBe(false);
     expect(hitTestOp(op, { x: 200, y: 0 })).toBe(false);
@@ -77,7 +83,14 @@ describe('eraser size scaling', () => {
     docId: 1,
     kind: 'stroke' as const,
     page: 1,
-    data: { points: [[100, 100], [200, 100]], color: '#000', width: 1 },
+    data: {
+      points: [
+        [100, 100],
+        [200, 100]
+      ],
+      color: '#000',
+      width: 1
+    },
     updatedAt: '2024-01-01T00:00:00Z'
   };
 

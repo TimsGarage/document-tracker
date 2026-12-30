@@ -2,7 +2,9 @@ import { test, expect } from '@playwright/test';
 import { mockEditorApi } from './mock-api';
 
 test.describe('toolbar dock toggle', () => {
-  test('dock button cycles top -> left -> bottom -> top with an icon at every stop', async ({ page }) => {
+  test('dock button cycles top -> left -> bottom -> top with an icon at every stop', async ({
+    page
+  }) => {
     await mockEditorApi(page);
     await page.goto('/editor/1');
     await page.waitForSelector('.page', { timeout: 15000 });
@@ -74,7 +76,11 @@ test.describe('toolbar dock toggle', () => {
     await mockEditorApi(page);
     await page.route('**/api/preferences', async (route) => {
       if (route.request().method() === 'GET') {
-        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { toolbar: savedToolbar } }) });
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ data: { toolbar: savedToolbar } })
+        });
       }
       const body = route.request().postDataJSON();
       savedToolbar = body.data.toolbar;

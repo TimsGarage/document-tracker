@@ -50,7 +50,6 @@ export interface PageView {
 export class PdfDoc {
   private constructor(private proxy: any) {}
 
-
   static async load(url: string): Promise<PdfDoc> {
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
     pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -67,7 +66,9 @@ export class PdfDoc {
   static async loadFromBuffer(data: ArrayBuffer): Promise<PdfDoc> {
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
     pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-    const task = pdfjs.getDocument({ data, ...PDFJS_FONT_OPTIONS } as unknown as Parameters<typeof pdfjs.getDocument>[0]);
+    const task = pdfjs.getDocument({ data, ...PDFJS_FONT_OPTIONS } as unknown as Parameters<
+      typeof pdfjs.getDocument
+    >[0]);
     return new PdfDoc(await task.promise);
   }
 

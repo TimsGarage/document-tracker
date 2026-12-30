@@ -14,9 +14,15 @@ function stubSessionStorage(): void {
   let data: Record<string, string> = {};
   vi.stubGlobal('sessionStorage', {
     getItem: (k: string) => (k in data ? data[k] : null),
-    setItem: (k: string, v: string) => { data[k] = String(v); },
-    removeItem: (k: string) => { delete data[k]; },
-    clear: () => { data = {}; }
+    setItem: (k: string, v: string) => {
+      data[k] = String(v);
+    },
+    removeItem: (k: string) => {
+      delete data[k];
+    },
+    clear: () => {
+      data = {};
+    }
   });
 }
 
@@ -117,9 +123,15 @@ describe('storage that throws (Safari private mode)', () => {
     // Node 26 ships a working built-in sessionStorage global, so "no storage"
     // can't be simulated by unstubbing — simulate denied access instead.
     vi.stubGlobal('sessionStorage', {
-      getItem: () => { throw new Error('denied'); },
-      setItem: () => { throw new Error('denied'); },
-      removeItem: () => { throw new Error('denied'); }
+      getItem: () => {
+        throw new Error('denied');
+      },
+      setItem: () => {
+        throw new Error('denied');
+      },
+      removeItem: () => {
+        throw new Error('denied');
+      }
     });
     expect(() => saveLibraryUrl('/?folder=1')).not.toThrow();
     expect(loadLibraryUrl()).toBeNull();

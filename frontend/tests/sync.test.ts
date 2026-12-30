@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  applyDelete,
-  applyOp,
-  applySnapshot,
-  DocSync,
-  type OpMap
-} from '../src/lib/sync';
+import { applyDelete, applyOp, applySnapshot, DocSync, type OpMap } from '../src/lib/sync';
 import type { AnnotationOp } from '../src/lib/types';
 import { __setApiBase } from '../src/lib/api';
 
@@ -167,7 +161,12 @@ describe('DocSync', () => {
     sock.emit({ type: 'snapshot', ops: [op('a', '2024-01-01T00:00:00Z')] });
     sync.sendDelete('a');
     expect(h.ops?.has('a')).toBe(false);
-    expect(sock.sent.some((m) => (m as { type: string; id?: string }).type === 'delete' && (m as { id: string }).id === 'a')).toBe(true);
+    expect(
+      sock.sent.some(
+        (m) =>
+          (m as { type: string; id?: string }).type === 'delete' && (m as { id: string }).id === 'a'
+      )
+    ).toBe(true);
   });
 
   it('close stops reconnects and closes the socket', () => {
@@ -191,7 +190,9 @@ describe('DocSync', () => {
     expect(h.ops?.has('local-1')).toBe(true);
     expect(h.ops?.has('server-1')).toBe(true);
     // and the pending op was re-sent over the now-open socket
-    const resent = sock.sent.find((m) => (m as { type: string }).type === 'op') as { op: AnnotationOp };
+    const resent = sock.sent.find((m) => (m as { type: string }).type === 'op') as {
+      op: AnnotationOp;
+    };
     expect(resent.op.id).toBe('local-1');
     // the server echo clears the pending queue
     sock.emit({ type: 'op', op: { ...op('local-1', '2024-02-01T00:00:00Z') } });
@@ -257,86 +258,95 @@ describe('DocSync', () => {
     expect(h.ops?.has('pending-2')).toBe(true);
     // pending ops flushed via REST PUT
     const puts = fetchSpy.mock.calls.filter(
-      (c) => String(c[0]).endsWith('/api/documents/7/annotations') && (c[1]?.method ?? 'GET') === 'PUT'
+      (c) =>
+        String(c[0]).endsWith('/api/documents/7/annotations') && (c[1]?.method ?? 'GET') === 'PUT'
     );
     expect(puts.length).toBeGreaterThan(0);
-    const body = JSON.parse((puts[puts.length - 1][1] as RequestInit).body as string) as AnnotationOp[];
+    const body = JSON.parse(
+      (puts[puts.length - 1][1] as RequestInit).body as string
+    ) as AnnotationOp[];
     expect(body.some((o) => o.id === 'pending-2')).toBe(true);
     sync.close();
   });
 });
 
-  it('backs off to 60s after repeated failures instead of hammering every 5s', () => {
-    vi.useFakeTimers();
-    const { sock } = makeSync({});
-    // Each close schedules the next reconnect; measure the delay by advancing
-    // fake time and counting new socket instances.
-    const expectRetryAfter = (ms: number) => {
-      const before = FakeSocket.instances.length;
-      vi.advanceTimersByTime(ms - 1);
-      expect(FakeSocket.instances.length).toBe(before);
-      vi.advanceTimersByTime(1);
-      expect(FakeSocket.instances.length).toBe(before + 1);
-      // fail the new socket so the next retry is scheduled
-      FakeSocket.instances[before].close();
-    };
-    sock.close();
-    expectRetryAfter(500);
-    expectRetryAfter(1000);
-    expectRetryAfter(2000);
-    expectRetryAfter(4000);
-    // 5th failure onwards: calm 60s rhythm, not a 5s hammer loop
-    expectRetryAfter(60000);
-    expectRetryAfter(60000);
-  });
-
-  it('resets the failure count on a successful reconnect', () => {
-    vi.useFakeTimers();
-    const { sock } = makeSync({});
-    sock.close();
-    vi.advanceTimersByTime(500);
-    const s2 = FakeSocket.instances[1];
-    s2.open(); // successful reconnect resets failures
-    s2.close();
-    // first failure after reset: back to the 500ms fast retry
+it('backs off to 60s after repeated failures instead of hammering every 5s', () => {
+  vi.useFakeTimers();
+  const { sock } = makeSync({});
+  // Each close schedules the next reconnect; measure the delay by advancing
+  // fake time and counting new socket instances.
+  const expectRetryAfter = (ms: number) => {
     const before = FakeSocket.instances.length;
-    vi.advanceTimersByTime(499);
+    vi.advanceTimersByTime(ms - 1);
     expect(FakeSocket.instances.length).toBe(before);
     vi.advanceTimersByTime(1);
     expect(FakeSocket.instances.length).toBe(before + 1);
-  });
+    // fail the new socket so the next retry is scheduled
+    FakeSocket.instances[before].close();
+  };
+  sock.close();
+  expectRetryAfter(500);
+  expectRetryAfter(1000);
+  expectRetryAfter(2000);
+  expectRetryAfter(4000);
+  // 5th failure onwards: calm 60s rhythm, not a 5s hammer loop
+  expectRetryAfter(60000);
+  expectRetryAfter(60000);
+});
 
-  it('REPRO studio bug: error envelope without op id + empty snapshot must fall back to REST, not sit at zero ops', async () => {
-    // Server side (proven by backend test TestSnapshotSurvivesPoisonRow): when
-    // ListAnnotations fails (e.g. one unscannable row), the WS handler sends
-    //   {"type":"error","error":"failed to load snapshot"}   (no op id)
-    //   {"type":"snapshot","ops":null}
-    // The production symptom was: pill "connected", zero annotations, new
-    // notes vanish on reopen. This test asserts the client recovers via REST.
-    __setApiBase('http://x:1');
-    const fetchSpy = vi.fn(async (input: unknown, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith('/api/documents/7/annotations') && (init?.method ?? 'GET') === 'GET') {
-        return new Response(JSON.stringify([
+it('resets the failure count on a successful reconnect', () => {
+  vi.useFakeTimers();
+  const { sock } = makeSync({});
+  sock.close();
+  vi.advanceTimersByTime(500);
+  const s2 = FakeSocket.instances[1];
+  s2.open(); // successful reconnect resets failures
+  s2.close();
+  // first failure after reset: back to the 500ms fast retry
+  const before = FakeSocket.instances.length;
+  vi.advanceTimersByTime(499);
+  expect(FakeSocket.instances.length).toBe(before);
+  vi.advanceTimersByTime(1);
+  expect(FakeSocket.instances.length).toBe(before + 1);
+});
+
+it('REPRO studio bug: error envelope without op id + empty snapshot must fall back to REST, not sit at zero ops', async () => {
+  // Server side (proven by backend test TestSnapshotSurvivesPoisonRow): when
+  // ListAnnotations fails (e.g. one unscannable row), the WS handler sends
+  //   {"type":"error","error":"failed to load snapshot"}   (no op id)
+  //   {"type":"snapshot","ops":null}
+  // The production symptom was: pill "connected", zero annotations, new
+  // notes vanish on reopen. This test asserts the client recovers via REST.
+  __setApiBase('http://x:1');
+  const fetchSpy = vi.fn(async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/api/documents/7/annotations') && (init?.method ?? 'GET') === 'GET') {
+      return new Response(
+        JSON.stringify([
           op('rest-a', '2024-03-01T00:00:00Z'),
           op('rest-b', '2024-03-01T00:00:01Z')
-        ]), { status: 200, headers: { 'content-type': 'application/json' } });
-      }
-      return new Response('null', { status: 204 });
-    });
-    vi.stubGlobal('fetch', fetchSpy);
-
-    const h: { ops?: OpMap } = {};
-    const { sock } = makeSync(h);
-    sock.open();
-    sock.emit({ type: 'welcome', clientId: 'srv' });
-    // the failure sequence from the server:
-    sock.emit({ type: 'error', error: 'failed to load snapshot' });
-    sock.emit({ type: 'snapshot', ops: null });
-
-    // client must recover via REST instead of sitting at zero ops
-    await vi.waitFor(() => {
-      expect(h.ops?.size).toBe(2);
-    }, { timeout: 3000 });
-    expect(h.ops?.has('rest-a')).toBe(true);
+        ]),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+    return new Response('null', { status: 204 });
   });
+  vi.stubGlobal('fetch', fetchSpy);
+
+  const h: { ops?: OpMap } = {};
+  const { sock } = makeSync(h);
+  sock.open();
+  sock.emit({ type: 'welcome', clientId: 'srv' });
+  // the failure sequence from the server:
+  sock.emit({ type: 'error', error: 'failed to load snapshot' });
+  sock.emit({ type: 'snapshot', ops: null });
+
+  // client must recover via REST instead of sitting at zero ops
+  await vi.waitFor(
+    () => {
+      expect(h.ops?.size).toBe(2);
+    },
+    { timeout: 3000 }
+  );
+  expect(h.ops?.has('rest-a')).toBe(true);
+});

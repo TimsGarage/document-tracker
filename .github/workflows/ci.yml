@@ -40,6 +40,8 @@ jobs:
         run: echo "//npm.pkg.github.com/:_authToken=$NPM_TOKEN" >> .npmrc
       - name: install
         run: cd frontend && npm ci --no-audit --no-fund
+      - name: format check
+        run: cd frontend && npx prettier --check .
       - name: typecheck
         run: cd frontend && npm run check
       - name: unit tests

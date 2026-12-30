@@ -15,8 +15,26 @@ const FOLDERS: MockFolder[] = [
 ];
 
 const DOCS: MockDoc[] = [
-  { id: 1, title: 'Doc In Folder', fileName: 'a.pdf', size: 100, folderId: 10, tags: [], createdAt: '', updatedAt: '2026-01-02T00:00:00Z' },
-  { id: 2, title: 'Doc Unfiled', fileName: 'b.pdf', size: 100, folderId: null, tags: [], createdAt: '', updatedAt: '2026-01-01T00:00:00Z' }
+  {
+    id: 1,
+    title: 'Doc In Folder',
+    fileName: 'a.pdf',
+    size: 100,
+    folderId: 10,
+    tags: [],
+    createdAt: '',
+    updatedAt: '2026-01-02T00:00:00Z'
+  },
+  {
+    id: 2,
+    title: 'Doc Unfiled',
+    fileName: 'b.pdf',
+    size: 100,
+    folderId: null,
+    tags: [],
+    createdAt: '',
+    updatedAt: '2026-01-01T00:00:00Z'
+  }
 ];
 
 test.describe('library return navigation', () => {

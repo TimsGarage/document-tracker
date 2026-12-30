@@ -245,7 +245,7 @@ export class DocSync {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify([full]),
         docId: this.docId,
-        opId: full.id,
+        opId: full.id
       });
     } else {
       // Online but WS down — in-memory queue, flushed by REST poll or WS reconnect
@@ -270,7 +270,7 @@ export class DocSync {
         method: 'DELETE',
         headers: {},
         docId: this.docId,
-        opId: id,
+        opId: id
       });
     } else {
       this.pending.set(id, { deleted: true });
@@ -311,7 +311,9 @@ export class DocSync {
       this.ops = m;
       this.handlers.onOps(this.ops);
       // flush pending ops over REST
-      const upserts = [...this.pending.values()].filter((p) => !p.deleted && p.op).map((p) => p.op!);
+      const upserts = [...this.pending.values()]
+        .filter((p) => !p.deleted && p.op)
+        .map((p) => p.op!);
       const deletes = [...this.pending.entries()].filter(([, p]) => p.deleted).map(([id]) => id);
       if (upserts.length) {
         await upsertAnnotations(this.docId, upserts);

@@ -35,7 +35,9 @@
     flex-direction: column;
     gap: 10px;
     cursor: pointer;
-    transition: border-color 0.15s, transform 0.1s;
+    transition:
+      border-color 0.15s,
+      transform 0.1s;
     text-align: left;
   }
 

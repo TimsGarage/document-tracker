@@ -57,7 +57,14 @@ describe('cloneable', () => {
       docId: 1,
       kind: 'stroke',
       page: 2,
-      data: { points: [[1, 2], [3, 4]], color: '#8b25eb', widths: [1, 2] }
+      data: {
+        points: [
+          [1, 2],
+          [3, 4]
+        ],
+        color: '#8b25eb',
+        widths: [1, 2]
+      }
     });
     const out = cloneable(op);
     expect(() => structuredClone(out)).not.toThrow();
@@ -66,7 +73,14 @@ describe('cloneable', () => {
       docId: 1,
       kind: 'stroke',
       page: 2,
-      data: { points: [[1, 2], [3, 4]], color: '#8b25eb', widths: [1, 2] }
+      data: {
+        points: [
+          [1, 2],
+          [3, 4]
+        ],
+        color: '#8b25eb',
+        widths: [1, 2]
+      }
     });
   });
 

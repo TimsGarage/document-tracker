@@ -112,7 +112,11 @@ export interface CachedSession {
   expiresAt: number;
 }
 
-export async function cacheSession(user: unknown, csrfToken: string, expiresAt: number): Promise<void> {
+export async function cacheSession(
+  user: unknown,
+  csrfToken: string,
+  expiresAt: number
+): Promise<void> {
   await offlineDB.put(STORE.authSession, { key: 'session', user, csrfToken, expiresAt });
 }
 

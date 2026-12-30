@@ -12,12 +12,7 @@ const f = (id: number, name: string, parentId: number | null = null): Folder => 
 
 describe('buildFolderTree', () => {
   it('nests children under parents and sorts by name', () => {
-    const folders = [
-      f(1, 'zeta'),
-      f(2, 'alpha', 1),
-      f(3, 'mid', 1),
-      f(4, 'beta', 2)
-    ];
+    const folders = [f(1, 'zeta'), f(2, 'alpha', 1), f(3, 'mid', 1), f(4, 'beta', 2)];
     const tree = buildFolderTree(folders);
     expect(tree).toHaveLength(1);
     expect(tree[0].folder.id).toBe(1);
@@ -36,11 +31,7 @@ describe('buildFolderTree', () => {
 
   it('breaks parent cycles defensively (never infinite recursion)', () => {
     // a<->b cycle plus a self-parent: all must become roots
-    const tree = buildFolderTree([
-      f(1, 'a', 2),
-      f(2, 'b', 1),
-      f(3, 'self', 3)
-    ]);
+    const tree = buildFolderTree([f(1, 'a', 2), f(2, 'b', 1), f(3, 'self', 3)]);
     expect(tree.map((n) => n.folder.id).sort()).toEqual([1, 2, 3]);
     for (const n of tree) expect(n.children).toEqual([]);
   });

@@ -12,7 +12,10 @@ import { test, expect } from '@playwright/test';
  * chain: DB -> REST/WS snapshot -> store.ops -> rendered SVG shapes.
  */
 const FULLSTACK = process.env.FULLSTACK === '1';
-test.skip(!FULLSTACK, 'set FULLSTACK=1 with real backend (:8080) and frontend (API_URL=http://localhost:8080) running');
+test.skip(
+  !FULLSTACK,
+  'set FULLSTACK=1 with real backend (:8080) and frontend (API_URL=http://localhost:8080) running'
+);
 test.describe('full-stack annotation loading (no mocks)', () => {
   test('seeded annotations render on page open and survive reload', async ({ page }) => {
     const wsFrames: string[] = [];
@@ -36,7 +39,9 @@ test.describe('full-stack annotation loading (no mocks)', () => {
 
     // REST cross-check: same data via the REST endpoint
     const rest = await page.evaluate(async () => {
-      const res = await fetch('http://localhost:8080/api/documents/7/annotations', { credentials: 'include' });
+      const res = await fetch('http://localhost:8080/api/documents/7/annotations', {
+        credentials: 'include'
+      });
       const body = await res.json();
       return { status: res.status, count: Array.isArray(body) ? body.length : -1 };
     });

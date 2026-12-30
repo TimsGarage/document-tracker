@@ -110,7 +110,9 @@ export const offlineDB = {
         req.onsuccess = () => resolve(req.result as T | undefined);
         req.onerror = () => reject(req.error);
       });
-    } catch { return undefined; }
+    } catch {
+      return undefined;
+    }
   },
 
   async getAll<T>(store: string): Promise<T[]> {
@@ -122,7 +124,9 @@ export const offlineDB = {
         req.onsuccess = () => resolve(req.result as T[]);
         req.onerror = () => reject(req.error);
       });
-    } catch { return []; }
+    } catch {
+      return [];
+    }
   },
 
   async getByIndex<T>(store: string, index: string, value: IDBValidKey): Promise<T[]> {
@@ -134,7 +138,9 @@ export const offlineDB = {
         req.onsuccess = () => resolve(req.result as T[]);
         req.onerror = () => reject(req.error);
       });
-    } catch { return []; }
+    } catch {
+      return [];
+    }
   },
 
   async put(store: string, value: unknown): Promise<void> {
@@ -146,7 +152,9 @@ export const offlineDB = {
         req.onsuccess = () => resolve();
         req.onerror = () => reject(req.error);
       });
-    } catch { /* no-op */ }
+    } catch {
+      /* no-op */
+    }
   },
 
   async putMany(store: string, values: unknown[]): Promise<void> {
@@ -160,7 +168,9 @@ export const offlineDB = {
         t.oncomplete = () => resolve();
         t.onerror = () => reject(t.error);
       });
-    } catch { /* no-op */ }
+    } catch {
+      /* no-op */
+    }
   },
 
   async delete(store: string, key: IDBValidKey): Promise<void> {
@@ -172,7 +182,9 @@ export const offlineDB = {
         req.onsuccess = () => resolve();
         req.onerror = () => reject(req.error);
       });
-    } catch { /* no-op */ }
+    } catch {
+      /* no-op */
+    }
   },
 
   async clear(store: string): Promise<void> {
@@ -184,6 +196,8 @@ export const offlineDB = {
         req.onsuccess = () => resolve();
         req.onerror = () => reject(req.error);
       });
-    } catch { /* no-op */ }
-  },
+    } catch {
+      /* no-op */
+    }
+  }
 };

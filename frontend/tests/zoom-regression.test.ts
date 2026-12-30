@@ -27,7 +27,7 @@ const src = readAllSrc(new URL('../src', import.meta.url).pathname);
 
 describe('zoom regression guards (source invariants)', () => {
   it('preview scale uses transform:scale inside an explicitly-sized wrapper (no CSS zoom — iOS Safari <17.4 ignores it)', () => {
-    expect(src).toMatch(/canvasContentStyle\(store\.zoom, store\.renderedZoom\)/);
+    expect(src).toMatch(/canvasContentStyle\(\s*store\.zoom,\s*store\.renderedZoom\s*\)/);
     expect(src).toMatch(/transform:scale\(\{cssScale\}\)/);
     expect(src).toContain('transform-origin:top center');
     expect(src).toContain('canvas-zoom');

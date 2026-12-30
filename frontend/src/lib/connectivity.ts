@@ -43,7 +43,7 @@ export async function flushPendingOps(): Promise<{ flushed: number; failed: numb
           method: entry.method,
           headers,
           body: entry.body,
-          credentials: 'include',
+          credentials: 'include'
         });
         if (res.ok || res.status === 404) {
           // 404 on delete = already gone, consider it flushed

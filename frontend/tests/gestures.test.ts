@@ -66,7 +66,10 @@ describe('zoom anchor math (CSS zoom model)', () => {
   it('settle needs no scroll compensation: layout at s1 maps 1:1', () => {
     // after a "real render" at s1, layout point p*s1 renders at R - scroll + p*s1,
     // identical to the preview — so keeping scroll unchanged keeps positions.
-    const R = 50, scroll = 1675, anchor = 1350, s1 = 1.5;
+    const R = 50,
+      scroll = 1675,
+      anchor = 1350,
+      s1 = 1.5;
     const previewClient = R - scroll + anchor * s1;
     const settledClient = R - scroll + anchor * s1; // same formula, same scroll
     expect(settledClient).toBe(previewClient);

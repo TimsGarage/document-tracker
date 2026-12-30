@@ -26,7 +26,12 @@ export const smoothInit = (p: [number, number], now: number): SmoothState => ({
  * Advance the filter one sample. `amount` 0..1 controls smoothing strength
  * (0 = raw, 1 = very smooth/slow). Returns the smoothed point.
  */
-export function smoothStep(s: SmoothState, p: [number, number], now: number, amount: number): [number, number] {
+export function smoothStep(
+  s: SmoothState,
+  p: [number, number],
+  now: number,
+  amount: number
+): [number, number] {
   const dt = Math.max(1, now - s.t) / 1000; // seconds
   // larger tau = more smoothing; amount 0 -> tau 0 (raw passthrough), 1 -> tau 0.12s
   const tau = amount * 0.12;

@@ -5,8 +5,7 @@ import type { AnnotationOp } from './types';
  * recorded; undoing broadcasts a delete/restore op to everyone else.
  */
 export type HistoryEntry =
-  | { kind: 'create'; op: AnnotationOp }
-  | { kind: 'delete'; op: AnnotationOp };
+  { kind: 'create'; op: AnnotationOp } | { kind: 'delete'; op: AnnotationOp };
 
 export type UndoAction =
   | { type: 'delete'; id: string } // undo of a create -> delete the op
@@ -26,9 +25,10 @@ export function recordDelete(stack: HistoryEntry[], op: AnnotationOp): HistoryEn
  * Pop the latest entry and produce the action that undoes it.
  * Returns null when there is nothing to undo.
  */
-export function applyUndo(
-  stack: HistoryEntry[]
-): { stack: HistoryEntry[]; action: UndoAction | null } {
+export function applyUndo(stack: HistoryEntry[]): {
+  stack: HistoryEntry[];
+  action: UndoAction | null;
+} {
   if (stack.length === 0) return { stack, action: null };
   const entry = stack[stack.length - 1];
   const rest = stack.slice(0, -1);

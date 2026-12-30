@@ -42,7 +42,6 @@ export function strokeCenterlinePath(pv: PageView, d: StrokeData): string {
   return path;
 }
 
-
 const pointString = ([x, y]: Point): string => `${x.toFixed(2)},${y.toFixed(2)}`;
 
 /**
@@ -160,11 +159,17 @@ const bboxCache = new WeakMap<object, { scale: number; box: [number, number, num
 
 /** Screen-space bbox of an op on a page (rendered px), for viewport culling.
  *  Cached per op.data at the page's current scale (ops are replaced on update). */
-export function opScreenBBox(pv: PageView, op: import('$lib/types').AnnotationOp): [number, number, number, number] {
+export function opScreenBBox(
+  pv: PageView,
+  op: import('$lib/types').AnnotationOp
+): [number, number, number, number] {
   const scale = pv.viewport.scale;
   const cached = bboxCache.get(op.data as object);
   if (cached && cached.scale === scale) return cached.box;
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
   const acc = (x: number, y: number): void => {
     const [sx, sy] = pdfToScreen(pv, x, y);
     if (sx < minX) minX = sx;

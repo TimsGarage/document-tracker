@@ -17,15 +17,26 @@
   <button
     class="nav-item"
     class:active={store.selFolder === null && store.selTag === null}
-    onclick={() => { store.selFolder = null; store.selTag = null; store.q = ''; }}
+    onclick={() => {
+      store.selFolder = null;
+      store.selTag = null;
+      store.q = '';
+    }}
   >
     <Icon name="library_books" size={19} /> Home
   </button>
   <button
     class="nav-item"
     class:active={store.selFolder === 'unfiled'}
-    onclick={() => { store.selFolder = 'unfiled'; store.selTag = null; store.q = ''; }}
-    ondragover={(e) => { e.preventDefault(); e.dataTransfer!.dropEffect = 'move'; }}
+    onclick={() => {
+      store.selFolder = 'unfiled';
+      store.selTag = null;
+      store.q = '';
+    }}
+    ondragover={(e) => {
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = 'move';
+    }}
     ondrop={(e) => {
       e.preventDefault();
       const id = Number(e.dataTransfer?.getData('text/document-id'));
@@ -39,13 +50,22 @@
   <div>
     <h2>
       Folders
-      <button title="New root folder" onclick={() => store.openFolderModal(null)}><Icon name="add" size={16} /></button>
+      <button title="New root folder" onclick={() => store.openFolderModal(null)}>
+        <Icon name="add" size={16} />
+      </button>
     </h2>
     <FolderTree
       nodes={store.tree}
       selected={store.selFolder}
       counts={store.counts}
-      onselect={(id) => { if (id !== 'unfiled') store.openFolder(id); else { store.selFolder = id; store.selTag = null; } store.q = ''; }}
+      onselect={(id) => {
+        if (id !== 'unfiled') store.openFolder(id);
+        else {
+          store.selFolder = id;
+          store.selTag = null;
+        }
+        store.q = '';
+      }}
       onaddchild={(pid) => store.openFolderModal(pid)}
       ondelete={(id) => store.removeFolder(id)}
       onmove={(docId, folderId) => void store.moveDoc(docId, folderId)}
@@ -55,7 +75,9 @@
   <div>
     <h2>
       Tags
-      <button title="New tag" onclick={() => (store.showTagModal = true)}><Icon name="add" size={16} /></button>
+      <button title="New tag" onclick={() => (store.showTagModal = true)}>
+        <Icon name="add" size={16} />
+      </button>
     </h2>
     <div class="tag-list">
       {#each store.tags as tag (tag.id)}
@@ -63,7 +85,10 @@
           {tag}
           active={store.selTag === tag.id}
           removable
-          onclick={() => { store.selTag = store.selTag === tag.id ? null : tag.id; store.q = ''; }}
+          onclick={() => {
+            store.selTag = store.selTag === tag.id ? null : tag.id;
+            store.q = '';
+          }}
           onremove={() => store.removeTag(tag.id)}
         />
       {/each}

@@ -97,7 +97,10 @@
       <div class="library-toolbar">
         <div class="lib-title">
           <h1>{currentFolderName}</h1>
-          <span class="lib-stats">{store.docs.length} {store.docs.length === 1 ? 'file' : 'files'}</span>
+          <span class="lib-stats">
+            {store.docs.length}
+            {store.docs.length === 1 ? 'file' : 'files'}
+          </span>
         </div>
         <div class="lib-actions">
           <button
@@ -149,9 +152,16 @@
       class:drag={store.dragOver}
       bind:this={viewSync.ui.docArea}
       onscroll={viewSync.onDocScroll}
-      ondragover={(e) => { e.preventDefault(); store.dragOver = true; }}
+      ondragover={(e) => {
+        e.preventDefault();
+        store.dragOver = true;
+      }}
       ondragleave={() => (store.dragOver = false)}
-      ondrop={(e) => { e.preventDefault(); store.dragOver = false; store.onUpload(e.dataTransfer?.files ?? null); }}
+      ondrop={(e) => {
+        e.preventDefault();
+        store.dragOver = false;
+        store.onUpload(e.dataTransfer?.files ?? null);
+      }}
     >
       {#if store.q.trim()}
         {#if store.searching}
@@ -161,11 +171,15 @@
         {:else}
           <div class="hits">
             {#each store.searchHits as hit (hit.kind + hit.docId + (hit.page ?? 0) + (hit.opId ?? ''))}
-              <button
-                class="hit"
-                onclick={() => goto(editorUrl(hit.docId, hit.page ?? undefined))}
-              >
-                <Icon name={hit.kind === 'page' ? 'article' : hit.kind === 'annotation' ? 'text_fields' : 'picture_as_pdf'} size={17} />
+              <button class="hit" onclick={() => goto(editorUrl(hit.docId, hit.page ?? undefined))}>
+                <Icon
+                  name={hit.kind === 'page'
+                    ? 'article'
+                    : hit.kind === 'annotation'
+                      ? 'text_fields'
+                      : 'picture_as_pdf'}
+                  size={17}
+                />
                 <span class="hit-main">
                   <span class="hit-title">{hit.title}{hit.page ? ` — p.${hit.page}` : ''}</span>
                   <span class="hit-snippet">{hit.snippet}</span>
@@ -176,7 +190,9 @@
           </div>
         {/if}
       {:else if store.childFolders.length === 0 && store.docs.length === 0}
-        <p class="empty">Nothing here yet — upload a PDF, drop one onto this area, or create a folder.</p>
+        <p class="empty">
+          Nothing here yet — upload a PDF, drop one onto this area, or create a folder.
+        </p>
       {:else}
         {#if store.selectedDocs.size > 0}
           <div class="bulk-bar">
@@ -184,7 +200,10 @@
             <select
               class="select"
               value=""
-              onchange={(e) => { const v = e.currentTarget.value; void store.bulkMove(v === '' ? null : Number(v)); }}
+              onchange={(e) => {
+                const v = e.currentTarget.value;
+                void store.bulkMove(v === '' ? null : Number(v));
+              }}
             >
               <option value="">Move to…</option>
               <option value="">Unfiled</option>

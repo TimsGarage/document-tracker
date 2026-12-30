@@ -36,9 +36,15 @@
       (op.data as StrokeData).points.some(([x]) => pv.viewport.convertToViewportPoint(x, 0)[0] < -2)
     )
   );
-  const hasRightNotes = $derived(marginOps.length > 0 && !hasLeftNotes ? true : marginOps.some((op) =>
-    (op.data as StrokeData).points.some(([x]) => pv.viewport.convertToViewportPoint(x, 0)[0] > pv.width + 2)
-  ));
+  const hasRightNotes = $derived(
+    marginOps.length > 0 && !hasLeftNotes
+      ? true
+      : marginOps.some((op) =>
+          (op.data as StrokeData).points.some(
+            ([x]) => pv.viewport.convertToViewportPoint(x, 0)[0] > pv.width + 2
+          )
+        )
+  );
 
   const sides = $derived(store.noteSides[pv.num]);
   // strips open when toggled, or automatically when the page already has margin notes
@@ -110,8 +116,14 @@
     style:transform-origin="top left"
     title="Notes strip on the left"
     onpointerdown={(e) => e.stopPropagation()}
-    onpointerup={(e) => { if (e.button !== 0) return; e.stopPropagation(); store.toggleNotes(pv.num, 'left'); }}
-    onclick={(e) => { if (e.detail === 0) store.toggleNotes(pv.num, 'left'); }}
+    onpointerup={(e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      store.toggleNotes(pv.num, 'left');
+    }}
+    onclick={(e) => {
+      if (e.detail === 0) store.toggleNotes(pv.num, 'left');
+    }}
   >
     <Icon name={lw > 0 ? 'sticky_note_2' : 'note_add'} size={16} />
     <span class="toggle-label">{lw > 0 ? 'Margin Open' : 'Margin'}</span>
@@ -124,8 +136,14 @@
     style:transform-origin="top right"
     title="Notes strip on the right"
     onpointerdown={(e) => e.stopPropagation()}
-    onpointerup={(e) => { if (e.button !== 0) return; e.stopPropagation(); store.toggleNotes(pv.num, 'right'); }}
-    onclick={(e) => { if (e.detail === 0) store.toggleNotes(pv.num, 'right'); }}
+    onpointerup={(e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      store.toggleNotes(pv.num, 'right');
+    }}
+    onclick={(e) => {
+      if (e.detail === 0) store.toggleNotes(pv.num, 'right');
+    }}
   >
     <Icon name={rw > 0 ? 'sticky_note_2' : 'note_add'} size={16} />
     <span class="toggle-label">{rw > 0 ? 'Margin Open' : 'Margin'}</span>
@@ -144,8 +162,15 @@
         style:top="{sy - d.size * pv.viewport.scale}px"
         style:color={d.color}
         style:font-size="{d.size * pv.viewport.scale}px"
-        onpointerdown={(e) => { if (store.tool === 'select') { e.stopPropagation(); store.selected = op.id; } }}
-      >{d.text}</div>
+        onpointerdown={(e) => {
+          if (store.tool === 'select') {
+            e.stopPropagation();
+            store.selected = op.id;
+          }
+        }}
+      >
+        {d.text}
+      </div>
     {/if}
   {/each}
 
@@ -156,11 +181,13 @@
         autofocus
         placeholder="Type note… (Enter to save, Esc to cancel)"
         onkeydown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitTextDraft(store); }
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            submitTextDraft(store);
+          }
           if (e.key === 'Escape') store.textDraft = null;
         }}
-        onblur={() => submitTextDraft(store)}
-      ></textarea>
+        onblur={() => submitTextDraft(store)}></textarea>
     </div>
   {/if}
 </div>

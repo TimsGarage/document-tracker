@@ -22,7 +22,13 @@ export function zoomBy(store: EditorStore, delta: number): void {
   const el = store.scrollEl;
   if (el) {
     const R = el.getBoundingClientRect();
-    reanchorScroll(store, R.left + R.width / 2, R.top + R.height / 2, store.cssScale, z1 / store.renderedZoom);
+    reanchorScroll(
+      store,
+      R.left + R.width / 2,
+      R.top + R.height / 2,
+      store.cssScale,
+      z1 / store.renderedZoom
+    );
   }
   store.zoom = z1;
 }
@@ -67,7 +73,8 @@ export function onScroll(store: EditorStore): void {
     }
     // prune cached page bitmaps far outside the render window (huge PDFs)
     if (int.bitmap.size > 24) {
-      for (const k of int.bitmap.keys()) if (Math.abs(k - store.currentPage) > 12) int.bitmap.delete(k);
+      for (const k of int.bitmap.keys())
+        if (Math.abs(k - store.currentPage) > 12) int.bitmap.delete(k);
     }
     schedulePersistView(store);
   });
@@ -183,7 +190,10 @@ export function persistViewState(store: EditorStore, keepalive = false): void {
   const el = store.scrollEl;
   // a detached element (teardown) reads scrollTop 0 — prefer the tracked
   // lastScroll unless the element is still in the document
-  const live = el && el.isConnected ? { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft } : { scrollTop: store.int.lastScroll.top, scrollLeft: store.int.lastScroll.left };
+  const live =
+    el && el.isConnected
+      ? { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }
+      : { scrollTop: store.int.lastScroll.top, scrollLeft: store.int.lastScroll.left };
   const pos = positionPayload(live, store.zoom);
   void api.saveDocPosition(store.docId, pos, { keepalive }).catch(() => {});
 }

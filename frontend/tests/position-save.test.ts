@@ -1,5 +1,11 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { persistViewState, schedulePersistView, applyViewState, onScroll, VIEW_SAVE_IDLE_MS } from '../src/lib/editor/view';
+import {
+  persistViewState,
+  schedulePersistView,
+  applyViewState,
+  onScroll,
+  VIEW_SAVE_IDLE_MS
+} from '../src/lib/editor/view';
 import * as api from '../src/lib/api';
 import type { EditorStore } from '../src/lib/editor/store.svelte';
 
@@ -44,7 +50,11 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ scrollTop: 0, scrollLeft: 0, zoom: 1 }), { status: 200 }));
+  fetchMock = vi
+    .fn()
+    .mockResolvedValue(
+      new Response(JSON.stringify({ scrollTop: 0, scrollLeft: 0, zoom: 1 }), { status: 200 })
+    );
   vi.stubGlobal('fetch', fetchMock);
   api.__setApiBase('http://api.test');
   api.setRequestCsrfProvider(() => 'csrf');
@@ -133,12 +143,24 @@ describe('applyViewState', () => {
     const el = {
       isConnected: true,
       clientHeight,
-      get scrollHeight() { return scrollHeight; },
-      get scrollTop() { return top; },
-      set scrollTop(v: number) { top = Math.max(0, Math.min(v, scrollHeight - clientHeight)); },
+      get scrollHeight() {
+        return scrollHeight;
+      },
+      get scrollTop() {
+        return top;
+      },
+      set scrollTop(v: number) {
+        top = Math.max(0, Math.min(v, scrollHeight - clientHeight));
+      },
       scrollLeft: 0
     } as unknown as HTMLElement;
-    return { el, setScrollHeight: (h: number) => { scrollHeight = h; }, getTop: () => top };
+    return {
+      el,
+      setScrollHeight: (h: number) => {
+        scrollHeight = h;
+      },
+      getTop: () => top
+    };
   }
 
   it('resolves true when the offset sticks on the first try', async () => {
@@ -271,4 +293,3 @@ describe('onScroll — auto-enable saves after failed restore', () => {
     expect(store.int.viewRestored).toBe(false); // still blocked
   });
 });
-

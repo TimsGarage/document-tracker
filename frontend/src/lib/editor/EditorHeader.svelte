@@ -6,7 +6,12 @@
   import ToolGroup from '$lib/components/ToolGroup.svelte';
   import ThemeToggle from '$lib/components/ThemeToggle.svelte';
   import { zoomBy, gotoPage } from './view';
-  import { exportAnnotationsJson, importAnnotationsJson, exportPdfBurnIn, ocrScannedPages } from './export';
+  import {
+    exportAnnotationsJson,
+    importAnnotationsJson,
+    exportPdfBurnIn,
+    ocrScannedPages
+  } from './export';
   import { loadLibraryUrl, sanitizeLibraryUrl } from '$lib/library/returnState';
   import type { EditorStore } from './store.svelte';
 
@@ -61,9 +66,21 @@
 
   <span class="sep"></span>
   <ToolGroup label="Export / import / OCR">
-    <ToolButton icon="download" title="Export annotations as JSON" onclick={() => exportAnnotationsJson(store)} />
-    <ToolButton icon="upload" title="Import annotations from JSON" onclick={() => importInput.click()} />
-    <ToolButton icon="picture_as_pdf" title="Export PDF with annotations burned in" onclick={() => void exportPdfBurnIn(store)} />
+    <ToolButton
+      icon="download"
+      title="Export annotations as JSON"
+      onclick={() => exportAnnotationsJson(store)}
+    />
+    <ToolButton
+      icon="upload"
+      title="Import annotations from JSON"
+      onclick={() => importInput.click()}
+    />
+    <ToolButton
+      icon="picture_as_pdf"
+      title="Export PDF with annotations burned in"
+      onclick={() => void exportPdfBurnIn(store)}
+    />
     <ToolButton
       icon="document_scanner"
       title="OCR scanned pages (pages without a text layer)"
@@ -74,7 +91,10 @@
         void ocrScannedPages(store, (d, t) => (ocrProgress = `OCR ${d}/${t}`))
           .then((n) => (ocrProgress = n ? `OCR done: ${n} page(s) indexed` : 'no scanned pages'))
           .catch(() => (ocrProgress = 'OCR failed'))
-          .finally(() => { ocrBusy = false; setTimeout(() => (ocrProgress = ''), 4000); });
+          .finally(() => {
+            ocrBusy = false;
+            setTimeout(() => (ocrProgress = ''), 4000);
+          });
       }}
     />
     {#if ocrProgress}<span class="zoom-label">{ocrProgress}</span>{/if}

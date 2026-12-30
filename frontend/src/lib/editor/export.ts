@@ -108,7 +108,10 @@ function hexRgb(hex: string) {
 }
 
 /** OCR pages with no text layer (scans) via tesseract.js, then save to server. */
-export async function ocrScannedPages(store: EditorStore, onProgress?: (done: number, total: number) => void): Promise<number> {
+export async function ocrScannedPages(
+  store: EditorStore,
+  onProgress?: (done: number, total: number) => void
+): Promise<number> {
   const { createWorker } = await import('tesseract.js');
   const pdf = store.pdf;
   if (!pdf) return 0;
@@ -118,7 +121,10 @@ export async function ocrScannedPages(store: EditorStore, onProgress?: (done: nu
   for (let i = 1; i <= n; i++) {
     const page = await pdf.page(i);
     const tc = await page.getTextContent();
-    const text = (tc.items as { str?: string }[]).map((x) => x.str ?? '').join('').trim();
+    const text = (tc.items as { str?: string }[])
+      .map((x) => x.str ?? '')
+      .join('')
+      .trim();
     if (text.length < 10) scanned.push(i);
   }
   if (!scanned.length) return 0;

@@ -9,22 +9,22 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:4173',
-    trace: 'on-first-retry',
+    trace: 'on-first-retry'
   },
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'], hasTouch: true },
+      use: { ...devices['Desktop Chrome'], hasTouch: true }
     },
     {
       name: 'ipad',
-      use: { ...devices['iPad Pro 11'], browserName: 'chromium' },
-    },
+      use: { ...devices['iPad Pro 11'], browserName: 'chromium' }
+    }
   ],
   webServer: {
     command: 'PORT=4173 API_URL=http://localhost:4173 node build/index.js',
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,
-    timeout: 30000,
-  },
+    timeout: 30000
+  }
 });

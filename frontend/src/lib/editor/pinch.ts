@@ -50,8 +50,7 @@ export function moveTwoFinger(store: EditorStore, pts: PointerTrack[]): void {
   const c = centroid(pts);
   const d = pDist(pts[0], pts[1]);
   const bothMoved =
-    pts.length >= 2 &&
-    pts.every((p) => Math.hypot(p.x - p.startX, p.y - p.startY) >= 6);
+    pts.length >= 2 && pts.every((p) => Math.hypot(p.x - p.startX, p.y - p.startY) >= 6);
   const scale = bothMoved ? pinchScale(int.gestureStartDist, d) : null;
   if (scale !== null) {
     int.zoomingUntil = Date.now() + 400; // freeze the render window mid-pinch

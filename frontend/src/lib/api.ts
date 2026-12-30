@@ -85,7 +85,8 @@ async function request<T>(path: string, init?: RequestInit & { noRedirect?: bool
   }
   // Any non-401 response means the session worked — reset the 401 streak so
   // two unrelated expiries in one tab session cannot trip the loop guard.
-  if (res.status !== 401 && typeof sessionStorage !== 'undefined') sessionStorage.removeItem('auth401');
+  if (res.status !== 401 && typeof sessionStorage !== 'undefined')
+    sessionStorage.removeItem('auth401');
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`;
     try {

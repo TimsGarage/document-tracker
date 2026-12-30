@@ -27,7 +27,9 @@ describe('service worker caching strategy', () => {
   it('keeps cache-first only for content-hashed immutable assets', () => {
     expect(sw).toContain('/_app/immutable/');
     const immutable = sw.slice(sw.indexOf('isImmutable'));
-    expect(immutable.indexOf('caches.match(e.request)')).toBeLessThan(immutable.indexOf('fetch(e.request)'));
+    expect(immutable.indexOf('caches.match(e.request)')).toBeLessThan(
+      immutable.indexOf('fetch(e.request)')
+    );
   });
 
   it('still bypasses the cache for API and auth requests', () => {

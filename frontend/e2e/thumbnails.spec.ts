@@ -10,7 +10,9 @@ import { mockLibraryApi } from './mock-library';
 test.describe('library thumbnails', () => {
   test('missing preview self-heals without console errors', async ({ page }) => {
     const errors: string[] = [];
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text());
+    });
     page.on('pageerror', (e) => errors.push(String(e)));
 
     let thumbStored = false;
@@ -18,7 +20,16 @@ test.describe('library thumbnails', () => {
 
     await mockLibraryApi(page, {
       docs: [
-        { id: 1, title: 'No Preview Doc', fileName: 'a.pdf', size: 100, folderId: null, tags: [], createdAt: '', updatedAt: '2026-01-01T00:00:00Z' }
+        {
+          id: 1,
+          title: 'No Preview Doc',
+          fileName: 'a.pdf',
+          size: 100,
+          folderId: null,
+          tags: [],
+          createdAt: '',
+          updatedAt: '2026-01-01T00:00:00Z'
+        }
       ]
     });
 
@@ -53,7 +64,9 @@ test.describe('library thumbnails', () => {
     for (const r of thumbRequests) expect(r).toContain('/api/documents/1/thumb');
 
     // No console errors — a direct <img> on a 204 would log one per card.
-    const thumbErrors = errors.filter((e) => e.includes('thumb') || e.includes('Failed to load resource'));
+    const thumbErrors = errors.filter(
+      (e) => e.includes('thumb') || e.includes('Failed to load resource')
+    );
     expect(thumbErrors).toEqual([]);
   });
 });

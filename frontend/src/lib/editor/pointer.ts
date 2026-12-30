@@ -2,7 +2,14 @@ import { isFinger, TapDetector } from '$lib/gestures';
 import { charRectAt, selectionQuads, snapToText, type PdfPoint } from '$lib/pdf/geometry';
 import type { PageView } from '$lib/pdf/pdf';
 import { moveTwoFinger, startTwoFingerGesture, endPointer, applyPan } from './pinch';
-import { registerClick, replaceMultiClick, sendHighlight, sendStroke, clickQuad, eraseAt } from './ops';
+import {
+  registerClick,
+  replaceMultiClick,
+  sendHighlight,
+  sendStroke,
+  clickQuad,
+  eraseAt
+} from './ops';
 import { smoothInit, smoothStep, pointWidth } from './smoothing';
 import { prefs } from '$lib/prefs.svelte';
 import { recordCreate } from '$lib/history';
@@ -120,7 +127,8 @@ export function onPointerMove(store: EditorStore, pv: PageView | null, e: Pointe
   }
   const drawing = store.drawing;
   if (!drawing || drawing.page !== pv.num) {
-    store.hover = store.tool === 'highlight' || store.tool === 'eraser' ? { page: pv.num, x, y } : null;
+    store.hover =
+      store.tool === 'highlight' || store.tool === 'eraser' ? { page: pv.num, x, y } : null;
     return;
   }
   if (drawing.kind === 'pen') {
@@ -131,13 +139,18 @@ export function onPointerMove(store: EditorStore, pv: PageView | null, e: Pointe
       // speed from RAW points (smooth.x/y hold the last raw sample), not the filtered ones
       const dt = Math.max(1, ev.timeStamp - drawing.smooth.t);
       const speed = Math.hypot(px - drawing.smooth.x, py - drawing.smooth.y) / (dt / 1000);
-      const pt = prefs.pen.smoothing > 0 ? smoothStep(drawing.smooth, [px, py], ev.timeStamp, prefs.pen.smoothing) : [px, py];
+      const pt =
+        prefs.pen.smoothing > 0
+          ? smoothStep(drawing.smooth, [px, py], ev.timeStamp, prefs.pen.smoothing)
+          : [px, py];
       // Buffer samples and flush into reactive state at most once per animation
       // frame: mutating $state per sample made the live preview rebuild its
       // entire SVG path per sample — O(n²) per stroke, multi-second main-thread
       // freezes on long strokes (iPad).
       int.pendingPts.push(pt as [number, number]);
-      int.pendingWs.push(pointWidth(prefs.pen.width, ev.pressure, speed, prefs.pen.pressure, prefs.pen.tip));
+      int.pendingWs.push(
+        pointWidth(prefs.pen.width, ev.pressure, speed, prefs.pen.pressure, prefs.pen.tip)
+      );
     }
     scheduleSampleFlush(store);
   } else {

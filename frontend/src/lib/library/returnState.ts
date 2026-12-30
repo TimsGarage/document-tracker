@@ -28,7 +28,9 @@ function readRaw(key: string): string | null {
 function writeRaw(key: string, value: string): void {
   try {
     store()?.setItem(key, value);
-  } catch { /* private mode / quota — session memory just won't persist */ }
+  } catch {
+    /* private mode / quota — session memory just won't persist */
+  }
 }
 
 /** Remember the library URL to return to when leaving a PDF. */
@@ -83,7 +85,9 @@ export function saveViewScroll(key: string, top: number): void {
     const all = JSON.parse(readRaw(SCROLL_KEY) ?? '{}') as Record<string, number>;
     all[key] = Math.max(0, Math.round(top));
     writeRaw(SCROLL_KEY, JSON.stringify(all));
-  } catch { /* ignore corrupt state */ }
+  } catch {
+    /* ignore corrupt state */
+  }
 }
 
 /** The remembered scroll offset of a library view (0 when unknown). */

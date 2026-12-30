@@ -64,7 +64,12 @@ export async function rerender(store: EditorStore): Promise<void> {
  *  synchronously (width-set clears, drawImage repaints — same JS task, so the
  *  browser never paints the blank intermediate). This kills the flicker when
  *  zoom-triggered re-renders replace a visible page. */
-async function paintOffscreen(store: EditorStore, pv: PageView, canvas: HTMLCanvasElement, paint: (c: HTMLCanvasElement) => Promise<void>): Promise<void> {
+async function paintOffscreen(
+  store: EditorStore,
+  pv: PageView,
+  canvas: HTMLCanvasElement,
+  paint: (c: HTMLCanvasElement) => Promise<void>
+): Promise<void> {
   const tmp = document.createElement('canvas');
   await paint(tmp);
   store.int.bitmap.set(pv.num, tmp); // cache for synchronous remount blits
@@ -79,7 +84,11 @@ async function paintOffscreen(store: EditorStore, pv: PageView, canvas: HTMLCanv
 /** Paint a page canvas, serialized per page: pdf.js throws if two renders hit
  *  the same canvas concurrently (zoom rerender + window remount). Skips stale
  *  views (superseded zoom) and repaints if the canvas element was rebound. */
-export async function renderOnce(store: EditorStore, pv: PageView, canvas: HTMLCanvasElement): Promise<void> {
+export async function renderOnce(
+  store: EditorStore,
+  pv: PageView,
+  canvas: HTMLCanvasElement
+): Promise<void> {
   if (store.int.rendering.has(pv.num)) return;
   store.int.rendering.add(pv.num);
   try {
@@ -136,9 +145,7 @@ export function boostVisiblePages(store: EditorStore): void {
   const step = (): void => {
     if (i >= queue.length) return;
     const { pv, c, target } = queue[i++];
-    const done = target > 1
-      ? renderBoostedOnce(store, pv, c, target)
-      : renderOnce(store, pv, c);
+    const done = target > 1 ? renderBoostedOnce(store, pv, c, target) : renderOnce(store, pv, c);
     void done
       .then(() => store.int.boosted.set(pv.num, target))
       .catch(() => {})

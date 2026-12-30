@@ -36,7 +36,9 @@
       if (await fetchThumb(url)) return;
       // No preview stored yet: render page 1 client-side, upload it, retry once.
       if ((await ensureThumbnail(doc.id)) && (await fetchThumb(`${url}?v=${Date.now()}`))) return;
-    } catch { /* network error — fall through to the placeholder icon */ }
+    } catch {
+      /* network error — fall through to the placeholder icon */
+    }
     thumbState = 'none';
   }
 
@@ -77,7 +79,10 @@
     type="checkbox"
     class="pick"
     checked={store.selectedDocs.has(doc.id)}
-    onclick={(e) => { e.stopPropagation(); store.toggleSelect(doc.id); }}
+    onclick={(e) => {
+      e.stopPropagation();
+      store.toggleSelect(doc.id);
+    }}
     title="Select for bulk actions"
   />
   {#if thumbState === 'ok'}
@@ -111,7 +116,9 @@
     flex-direction: column;
     gap: 10px;
     cursor: pointer;
-    transition: border-color 0.15s, transform 0.1s;
+    transition:
+      border-color 0.15s,
+      transform 0.1s;
     text-align: left;
   }
 

@@ -1,0 +1,7 @@
+build
+node_modules
+.svelte-kit
+test-results
+playwright-report
+static/pdfjs
+package-lock.json

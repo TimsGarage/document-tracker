@@ -102,7 +102,10 @@ export async function listAnnotations(docId: number): Promise<AnnotationOp[]> {
   }
 }
 
-export async function upsertAnnotations(docId: number, ops: AnnotationOp[]): Promise<AnnotationOp[]> {
+export async function upsertAnnotations(
+  docId: number,
+  ops: AnnotationOp[]
+): Promise<AnnotationOp[]> {
   try {
     const result = await api.upsertAnnotations(docId, ops);
     const cached = await offline.getCachedAnnotations(docId);
@@ -118,7 +121,7 @@ export async function upsertAnnotations(docId: number, ops: AnnotationOp[]): Pro
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify([op]),
           docId,
-          opId: op.id,
+          opId: op.id
         });
       }
       const cached = await offline.getCachedAnnotations(docId);
@@ -134,7 +137,10 @@ export async function deleteAnnotation(docId: number, id: string): Promise<void>
   try {
     await api.deleteAnnotation(docId, id);
     const cached = await offline.getCachedAnnotations(docId);
-    await offline.cacheAnnotations(docId, cached.filter((c) => c.id !== id));
+    await offline.cacheAnnotations(
+      docId,
+      cached.filter((c) => c.id !== id)
+    );
   } catch (e) {
     if (!offline.isOnline()) {
       await offline.queuePendingOp({
@@ -142,10 +148,13 @@ export async function deleteAnnotation(docId: number, id: string): Promise<void>
         method: 'DELETE',
         headers: {},
         docId,
-        opId: id,
+        opId: id
       });
       const cached = await offline.getCachedAnnotations(docId);
-      await offline.cacheAnnotations(docId, cached.filter((c) => c.id !== id));
+      await offline.cacheAnnotations(
+        docId,
+        cached.filter((c) => c.id !== id)
+      );
       return;
     }
     throw e;
@@ -214,7 +223,7 @@ export async function saveDocPosition(
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(pos),
         docId: id,
-        opId: `position-${id}`,
+        opId: `position-${id}`
       });
       return { docId: id, ...pos, updatedAt: new Date().toISOString() };
     }

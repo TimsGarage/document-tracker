@@ -11,6 +11,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const target = join(root, 'static', 'pdfjs');
 mkdirSync(target, { recursive: true });
 for (const dir of ['standard_fonts', 'cmaps']) {
-	cpSync(join(root, 'node_modules', 'pdfjs-dist', dir), join(target, dir), { recursive: true });
+  cpSync(join(root, 'node_modules', 'pdfjs-dist', dir), join(target, dir), { recursive: true });
 }
 console.log('pdf.js font assets copied to static/pdfjs/');

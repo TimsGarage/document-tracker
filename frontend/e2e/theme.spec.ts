@@ -58,7 +58,19 @@ test.describe('theme switch', () => {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ data: { theme: 'light', pen: { width: 1, color: '#8b25eb', smoothing: 0.5, pressure: true, taper: true, tip: 'ballpoint' } } })
+          body: JSON.stringify({
+            data: {
+              theme: 'light',
+              pen: {
+                width: 1,
+                color: '#8b25eb',
+                smoothing: 0.5,
+                pressure: true,
+                taper: true,
+                tip: 'ballpoint'
+              }
+            }
+          })
         });
       }
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });

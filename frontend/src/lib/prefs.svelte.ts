@@ -44,7 +44,14 @@ export interface UserPrefs {
 }
 
 export const defaultPrefs = (): UserPrefs => ({
-  pen: { width: 1, color: '#8b25eb', smoothing: 0.5, pressure: true, taper: true, tip: 'ballpoint' },
+  pen: {
+    width: 1,
+    color: '#8b25eb',
+    smoothing: 0.5,
+    pressure: true,
+    taper: true,
+    tip: 'ballpoint'
+  },
   theme: 'dark',
   eraserSize: 6,
   toolbar: { mode: 'top', x: 0, y: 0 },
@@ -73,7 +80,13 @@ export function cachedTheme(): Theme {
 function cachedToolbar(): ToolbarPrefs {
   try {
     const saved = JSON.parse(localStorage.getItem('documentos.toolbar') ?? 'null');
-    if (saved && (saved.mode === 'top' || saved.mode === 'left' || saved.mode === 'bottom' || saved.mode === 'custom')) {
+    if (
+      saved &&
+      (saved.mode === 'top' ||
+        saved.mode === 'left' ||
+        saved.mode === 'bottom' ||
+        saved.mode === 'custom')
+    ) {
       return {
         mode: saved.mode,
         x: typeof saved.x === 'number' && Number.isFinite(saved.x) ? saved.x : 0,
@@ -86,7 +99,11 @@ function cachedToolbar(): ToolbarPrefs {
   return { mode: 'top', x: 0, y: 0 };
 }
 
-export const prefs = $state<UserPrefs>({ ...defaultPrefs(), theme: cachedTheme(), toolbar: cachedToolbar() });
+export const prefs = $state<UserPrefs>({
+  ...defaultPrefs(),
+  theme: cachedTheme(),
+  toolbar: cachedToolbar()
+});
 
 let loadPromise: Promise<void> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -148,11 +165,14 @@ async function fetchPrefs(): Promise<void> {
       // validate types before merging (server stores arbitrary JSON)
       const clean: PenPrefs = { ...defaultPrefs().pen };
       if (typeof pen.width === 'number') clean.width = Math.min(6, Math.max(0.3, pen.width));
-      if (typeof pen.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(pen.color)) clean.color = pen.color;
-      if (typeof pen.smoothing === 'number') clean.smoothing = Math.min(1, Math.max(0, pen.smoothing));
+      if (typeof pen.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(pen.color))
+        clean.color = pen.color;
+      if (typeof pen.smoothing === 'number')
+        clean.smoothing = Math.min(1, Math.max(0, pen.smoothing));
       if (typeof pen.pressure === 'boolean') clean.pressure = pen.pressure;
       if (typeof pen.taper === 'boolean') clean.taper = pen.taper;
-      if (pen.tip === 'fountain' || pen.tip === 'ballpoint' || pen.tip === 'brush') clean.tip = pen.tip;
+      if (pen.tip === 'fountain' || pen.tip === 'ballpoint' || pen.tip === 'brush')
+        clean.tip = pen.tip;
       prefs.pen = clean;
     }
     if (typeof data.eraserSize === 'number' && prefs.eraserSize === beforeEraser) {
@@ -190,15 +210,22 @@ async function fetchPrefs(): Promise<void> {
     if (ed && typeof ed === 'object' && JSON.stringify(prefs.editor) === beforeEditor) {
       const tool = ed.tool;
       prefs.editor = {
-        tool: tool === 'select' || tool === 'pen' || tool === 'highlight' || tool === 'text' || tool === 'eraser'
-          ? tool
-          : 'pen',
-        hlColor: typeof ed.hlColor === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(ed.hlColor)
-          ? ed.hlColor
-          : defaultPrefs().editor.hlColor,
-        textColor: typeof ed.textColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(ed.textColor)
-          ? ed.textColor
-          : defaultPrefs().editor.textColor
+        tool:
+          tool === 'select' ||
+          tool === 'pen' ||
+          tool === 'highlight' ||
+          tool === 'text' ||
+          tool === 'eraser'
+            ? tool
+            : 'pen',
+        hlColor:
+          typeof ed.hlColor === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(ed.hlColor)
+            ? ed.hlColor
+            : defaultPrefs().editor.hlColor,
+        textColor:
+          typeof ed.textColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(ed.textColor)
+            ? ed.textColor
+            : defaultPrefs().editor.textColor
       };
       serverHadEditor = true;
     }
@@ -209,7 +236,8 @@ async function fetchPrefs(): Promise<void> {
   // Remember what the server already has so loading doesn't trigger a save.
   // If any legacy setting is missing, leave lastSaved empty so the cached
   // choice is pushed up on the first flush (cross-device propagation).
-  lastSaved = serverHadTheme && serverHadToolbar && serverHadLibrary && serverHadEditor ? serialize() : '';
+  lastSaved =
+    serverHadTheme && serverHadToolbar && serverHadLibrary && serverHadEditor ? serialize() : '';
 }
 
 /** Debounced save after a settings change; no-ops when nothing changed. */
@@ -223,7 +251,10 @@ export function flushPrefs(): void {
   clearTimeout(saveTimer);
   const json = serialize();
   if (json === lastSaved) return;
-  void api.savePreferences(JSON.parse(json)).then(() => {
-    lastSaved = json;
-  }).catch(() => {});
+  void api
+    .savePreferences(JSON.parse(json))
+    .then(() => {
+      lastSaved = json;
+    })
+    .catch(() => {});
 }

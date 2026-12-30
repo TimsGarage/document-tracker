@@ -273,10 +273,7 @@ export function quadFromRect(r: PdfRect): number[] {
  * baseline (y = rect bottom) with x clamped into the item's horizontal span.
  * Returns null when there are no text items.
  */
-export function snapToText<T extends TextItemLike>(
-  items: T[],
-  point: PdfPoint
-): PdfPoint | null {
+export function snapToText<T extends TextItemLike>(items: T[], point: PdfPoint): PdfPoint | null {
   if (items.length === 0) return null;
   let best: T | null = null;
   let bestD = Infinity;

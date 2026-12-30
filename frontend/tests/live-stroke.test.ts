@@ -17,7 +17,11 @@ const pv = {
 
 describe('strokeLivePath (live pen preview)', () => {
   it('emits one M then one L per point — no curves, no width outline', () => {
-    const path = strokeLivePath(pv, [[1, 1], [2, 2], [3, 3]]);
+    const path = strokeLivePath(pv, [
+      [1, 1],
+      [2, 2],
+      [3, 3]
+    ]);
     expect(path).toBe('M2.00,2.00L4.00,4.00L6.00,6.00');
     expect(path).not.toContain('Q');
     expect(path).not.toContain('A');
@@ -30,7 +34,10 @@ describe('strokeLivePath (live pen preview)', () => {
   });
 
   it('stays linear in cost: a 10k-point stroke is a single flat string', () => {
-    const pts: [number, number][] = Array.from({ length: 10_000 }, (_, i) => [i, i] as [number, number]);
+    const pts: [number, number][] = Array.from(
+      { length: 10_000 },
+      (_, i) => [i, i] as [number, number]
+    );
     const t0 = performance.now();
     const path = strokeLivePath(pv, pts);
     const dt = performance.now() - t0;
@@ -44,12 +51,26 @@ describe('strokeLivePath (live pen preview)', () => {
 
 describe('strokeOutline memoization', () => {
   it('returns the identical path for repeated calls with the same data + scale', () => {
-    const data = { points: [[0, 0], [10, 10], [20, 0]] as [number, number][], widths: [2, 2, 2], color: '#000', width: 2 };
+    const data = {
+      points: [
+        [0, 0],
+        [10, 10],
+        [20, 0]
+      ] as [number, number][],
+      widths: [2, 2, 2],
+      color: '#000',
+      width: 2
+    };
     const a = strokeOutline(pv, data);
     const b = strokeOutline(pv, data);
     expect(a).toBe(b);
     // a different scale must NOT hit the cache
-    const pv2 = { viewport: { scale: 3, convertToViewportPoint: (x: number, y: number): [number, number] => [x * 3, y * 3] } } as PageView;
+    const pv2 = {
+      viewport: {
+        scale: 3,
+        convertToViewportPoint: (x: number, y: number): [number, number] => [x * 3, y * 3]
+      }
+    } as PageView;
     const c = strokeOutline(pv2, data);
     expect(c).not.toBe(a);
   });

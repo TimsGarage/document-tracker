@@ -9,8 +9,10 @@ export function pointInQuad(q: number[], p: PdfPoint): boolean {
   const xs = [q[0], q[2], q[4], q[6]];
   const ys = [q[1], q[3], q[5], q[7]];
   return (
-    p.x >= Math.min(...xs) && p.x <= Math.max(...xs) &&
-    p.y >= Math.min(...ys) && p.y <= Math.max(...ys)
+    p.x >= Math.min(...xs) &&
+    p.x <= Math.max(...xs) &&
+    p.y >= Math.min(...ys) &&
+    p.y <= Math.max(...ys)
   );
 }
 
@@ -38,7 +40,8 @@ export function hitTestOp(op: AnnotationOp, p: PdfPoint, tol = ERASE_TOLERANCE):
     if (d.widths) {
       for (const w of d.widths) if (w > maxW) maxW = w;
     }
-    if (pts.length === 1) return Math.hypot(p.x - pts[0][0], p.y - pts[0][1]) <= Math.max(tol, maxW / 2);
+    if (pts.length === 1)
+      return Math.hypot(p.x - pts[0][0], p.y - pts[0][1]) <= Math.max(tol, maxW / 2);
     const hitTol = Math.max(tol, maxW / 2);
     for (let i = 1; i < pts.length; i++) {
       if (distToSegment(p, pts[i - 1], pts[i]) <= hitTol) return true;
@@ -49,8 +52,10 @@ export function hitTestOp(op: AnnotationOp, p: PdfPoint, tol = ERASE_TOLERANCE):
     const d = op.data as TextData;
     const w = d.text.length * d.size * 0.5; // approx glyph width
     return (
-      p.x >= d.x - tol && p.x <= d.x + w + tol &&
-      p.y >= d.y - tol && p.y <= d.y + d.size * 1.3 + tol
+      p.x >= d.x - tol &&
+      p.x <= d.x + w + tol &&
+      p.y >= d.y - tol &&
+      p.y <= d.y + d.size * 1.3 + tol
     );
   }
   return false;

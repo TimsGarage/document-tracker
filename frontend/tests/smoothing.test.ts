@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { smoothInit, smoothStep, pointWidth, taperWidths, MIN_W, MAX_W } from '../src/lib/editor/smoothing';
+import {
+  smoothInit,
+  smoothStep,
+  pointWidth,
+  taperWidths,
+  MIN_W,
+  MAX_W
+} from '../src/lib/editor/smoothing';
 
 describe('smoothStep', () => {
   it('amount 0 passes points through nearly raw', () => {

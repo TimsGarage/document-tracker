@@ -1,5 +1,5 @@
-import { prefs } from "$lib/prefs.svelte";
-import type { EditorStore } from "./store.svelte";
+import { prefs } from '$lib/prefs.svelte';
+import type { EditorStore } from './store.svelte';
 
 /**
  * Adopt the server-persisted editor prefs (active tool + colors) into the
@@ -15,12 +15,12 @@ let applied = false;
  *  write-back effect must not persist anything before this, or it would
  *  clobber the freshly loaded server values with the store defaults. */
 export function editorPrefsApplied(): boolean {
-	return applied;
+  return applied;
 }
 
 export function applyEditorPrefs(store: EditorStore): void {
-	store.tool = prefs.editor.tool;
-	store.hlColor = prefs.editor.hlColor;
-	store.textColor = prefs.editor.textColor;
-	applied = true;
+  store.tool = prefs.editor.tool;
+  store.hlColor = prefs.editor.hlColor;
+  store.textColor = prefs.editor.textColor;
+  applied = true;
 }

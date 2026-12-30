@@ -15,16 +15,19 @@ export interface MockApi {
  * Mock all backend API routes for the editor page. Returns a handle to inspect
  * saved positions and control the GET position response.
  */
-export async function mockEditorApi(page: Page, opts: {
-  docId?: number;
-  initialPosition?: MockPosition | null;
-  pdfPath?: string;
-} = {}): Promise<MockApi> {
+export async function mockEditorApi(
+  page: Page,
+  opts: {
+    docId?: number;
+    initialPosition?: MockPosition | null;
+    pdfPath?: string;
+  } = {}
+): Promise<MockApi> {
   const docId = opts.docId ?? 1;
   const pdfPath = opts.pdfPath ?? '/test-5page.pdf';
   const api: MockApi = {
     savedPositions: [],
-    getPosition: opts.initialPosition ?? null,
+    getPosition: opts.initialPosition ?? null
   };
 
   // Auth: /auth/me — return a fake CSRF token + user (shape expected by TapuBackendAuth)
@@ -35,8 +38,8 @@ export async function mockEditorApi(page: Page, opts: {
       body: JSON.stringify({
         authenticated: true,
         user: { sub: 'test-user', preferred_username: 'test' },
-        csrfToken: 'test-csrf',
-      }),
+        csrfToken: 'test-csrf'
+      })
     })
   );
 
@@ -52,8 +55,8 @@ export async function mockEditorApi(page: Page, opts: {
           ownerId: 'test-user',
           pageCount: 5,
           createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        }),
+          updatedAt: new Date().toISOString()
+        })
       });
     }
     return route.continue();
@@ -71,13 +74,13 @@ export async function mockEditorApi(page: Page, opts: {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([]),
+        body: JSON.stringify([])
       });
     }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify([]),
+      body: JSON.stringify([])
     });
   });
 
@@ -92,14 +95,14 @@ export async function mockEditorApi(page: Page, opts: {
           body: JSON.stringify({
             docId,
             ...api.getPosition,
-            updatedAt: new Date().toISOString(),
-          }),
+            updatedAt: new Date().toISOString()
+          })
         });
       }
       return route.fulfill({
         status: 404,
         contentType: 'application/json',
-        body: JSON.stringify({ error: 'no saved position' }),
+        body: JSON.stringify({ error: 'no saved position' })
       });
     }
     if (method === 'PUT') {
@@ -109,7 +112,7 @@ export async function mockEditorApi(page: Page, opts: {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ docId, ...body, updatedAt: new Date().toISOString() }),
+        body: JSON.stringify({ docId, ...body, updatedAt: new Date().toISOString() })
       });
     }
     return route.continue();
@@ -121,7 +124,7 @@ export async function mockEditorApi(page: Page, opts: {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ data: null }),
+        body: JSON.stringify({ data: null })
       });
     }
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });

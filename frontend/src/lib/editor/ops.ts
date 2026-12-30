@@ -34,7 +34,11 @@ export function sendStroke(store: EditorStore, drawing = store.drawing): Annotat
 }
 
 /** Create + send a highlight op from quads; returns the op (undo + multi-click replacement). */
-export function sendHighlight(store: EditorStore, pv: PageView, quads: number[][]): AnnotationOp | null {
+export function sendHighlight(
+  store: EditorStore,
+  pv: PageView,
+  quads: number[][]
+): AnnotationOp | null {
   if (!quads.length) return null;
   const data: HighlightData = { quads, color: store.hlColor };
   const op: AnnotationOp = {
@@ -56,7 +60,13 @@ export function submitTextDraft(store: EditorStore): void {
   if (!draft) return;
   const value = draft.value.trim();
   if (value) {
-    const data: TextData = { x: draft.x, y: draft.y, text: value, color: store.textColor, size: 12 };
+    const data: TextData = {
+      x: draft.x,
+      y: draft.y,
+      text: value,
+      color: store.textColor,
+      size: 12
+    };
     const op: AnnotationOp = {
       id: uid(),
       docId: store.docId,
@@ -128,7 +138,12 @@ export function liveSelectionQuads(
 }
 
 /** Quads for a double/triple click at a point (word / line). */
-export function clickQuad(store: EditorStore, pv: PageView, p: PdfPoint, click: string): number[] | null {
+export function clickQuad(
+  store: EditorStore,
+  pv: PageView,
+  p: PdfPoint,
+  click: string
+): number[] | null {
   return click === 'double' ? wordQuadAt(pv.textItems, p) : lineQuadAt(pv.textItems, p);
 }
 

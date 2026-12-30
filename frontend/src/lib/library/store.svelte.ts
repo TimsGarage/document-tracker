@@ -93,7 +93,9 @@ export class LibraryStore {
    * the documents directly inside it, instead of one flat list. Active when
    * no tag is selected and there is no search query ("unfiled" is docs-only).
    */
-  browseMode = $derived(this.selTag === null && this.q.trim() === '' && this.selFolder !== 'unfiled');
+  browseMode = $derived(
+    this.selTag === null && this.q.trim() === '' && this.selFolder !== 'unfiled'
+  );
 
   /** Folder cards for the current browse level (roots, or children of selFolder). */
   childFolders = $derived.by<FolderNode[]>(() => {
@@ -198,11 +200,15 @@ export class LibraryStore {
         try {
           const pages = await extractTextPages(f);
           await api.saveDocText(doc.id, pages);
-        } catch { /* search just won't cover this doc */ }
+        } catch {
+          /* search just won't cover this doc */
+        }
         try {
           const thumb = await renderThumbnail(f);
           await api.uploadThumb(doc.id, thumb);
-        } catch { /* no thumbnail */ }
+        } catch {
+          /* no thumbnail */
+        }
       }
       await this.refreshAll();
     } catch (e) {
@@ -279,9 +285,7 @@ export class LibraryStore {
     const has = doc.tags.some((t) => t.id === tag.id);
     // the API returns the updated document — use it so the open edit modal
     // updates reactively
-    const updated = has
-      ? await api.detachTag(doc.id, tag.id)
-      : await api.attachTag(doc.id, tag.id);
+    const updated = has ? await api.detachTag(doc.id, tag.id) : await api.attachTag(doc.id, tag.id);
     if (this.editingDoc?.id === doc.id) this.editingDoc = updated;
     this.patchDoc(updated);
   }
