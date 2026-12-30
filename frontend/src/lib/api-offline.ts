@@ -7,21 +7,40 @@ import * as api from './api';
 import * as offline from './offline/store';
 import type { AnnotationOp, DocumentDto, Folder, Tag } from './types';
 
-// ---------- documents ----------
-
-export async function listDocuments(params: api.ListDocumentsParams = {}): Promise<DocumentDto[]> {
+// Reads share one shape: try the network (refreshing the cache), and only when
+// offline fall back to the cache. `fallback` returns undefined when the cache has
+// nothing usable, in which case the original error propagates.
+async function networkFirst<T>(
+  network: () => Promise<T>,
+  fallback: () => Promise<T | undefined>
+): Promise<T> {
   try {
-    const docs = await api.listDocuments(params);
-    // Unfiltered call = full list → replace cache entirely (removes deleted docs).
-    // Filtered call = partial result → upsert only.
-    const isFullList = params.folderId === undefined && params.tagId === undefined && !params.q;
-    if (isFullList) {
-      await offline.clearDocuments();
-    }
-    await offline.cacheDocuments(docs);
-    return docs;
+    return await network();
   } catch (e) {
     if (!offline.isOnline()) {
+      const cached = await fallback();
+      if (cached !== undefined) return cached;
+    }
+    throw e;
+  }
+}
+
+// ---------- documents ----------
+
+export function listDocuments(params: api.ListDocumentsParams = {}): Promise<DocumentDto[]> {
+  return networkFirst(
+    async () => {
+      const docs = await api.listDocuments(params);
+      // Unfiltered call = full list → replace cache entirely (removes deleted docs).
+      // Filtered call = partial result → upsert only.
+      const isFullList = params.folderId === undefined && params.tagId === undefined && !params.q;
+      if (isFullList) {
+        await offline.clearDocuments();
+      }
+      await offline.cacheDocuments(docs);
+      return docs;
+    },
+    async () => {
       let cached = await offline.getCachedDocuments();
       if (params.folderId !== undefined) {
         cached = cached.filter((d) =>
@@ -37,69 +56,63 @@ export async function listDocuments(params: api.ListDocumentsParams = {}): Promi
       }
       return cached;
     }
-    throw e;
-  }
+  );
 }
 
-export async function getDocument(id: number): Promise<DocumentDto> {
-  try {
-    const doc = await api.getDocument(id);
-    await offline.cacheDocuments([doc]);
-    return doc;
-  } catch (e) {
-    if (!offline.isOnline()) {
-      const cached = await offline.getCachedDocument(id);
-      if (cached) return cached;
-    }
-    throw e;
-  }
+export function getDocument(id: number): Promise<DocumentDto> {
+  return networkFirst(
+    async () => {
+      const doc = await api.getDocument(id);
+      await offline.cacheDocuments([doc]);
+      return doc;
+    },
+    () => offline.getCachedDocument(id)
+  );
 }
 
 // ---------- folders ----------
 
-export async function listFolders(): Promise<Folder[]> {
-  try {
-    const folders = await api.listFolders();
-    await offline.cacheFolders(folders);
-    return folders;
-  } catch (e) {
-    if (!offline.isOnline()) {
+export function listFolders(): Promise<Folder[]> {
+  return networkFirst(
+    async () => {
+      const folders = await api.listFolders();
+      await offline.cacheFolders(folders);
+      return folders;
+    },
+    async () => {
       const cached = await offline.getCachedFolders();
-      if (cached.length) return cached;
+      return cached.length ? cached : undefined;
     }
-    throw e;
-  }
+  );
 }
 
 // ---------- tags ----------
 
-export async function listTags(): Promise<Tag[]> {
-  try {
-    const tags = await api.listTags();
-    await offline.cacheTags(tags);
-    return tags;
-  } catch (e) {
-    if (!offline.isOnline()) {
+export function listTags(): Promise<Tag[]> {
+  return networkFirst(
+    async () => {
+      const tags = await api.listTags();
+      await offline.cacheTags(tags);
+      return tags;
+    },
+    async () => {
       const cached = await offline.getCachedTags();
-      if (cached.length) return cached;
+      return cached.length ? cached : undefined;
     }
-    throw e;
-  }
+  );
 }
 
 // ---------- annotations ----------
 
-export async function listAnnotations(docId: number): Promise<AnnotationOp[]> {
-  try {
-    const ops = await api.listAnnotations(docId);
-    await offline.cacheAnnotations(docId, ops);
-    return ops;
-  } catch (e) {
-    if (!offline.isOnline()) {
-      return offline.getCachedAnnotations(docId);
-    }
-    throw e;
-  }
+export function listAnnotations(docId: number): Promise<AnnotationOp[]> {
+  return networkFirst(
+    async () => {
+      const ops = await api.listAnnotations(docId);
+      await offline.cacheAnnotations(docId, ops);
+      return ops;
+    },
+    () => offline.getCachedAnnotations(docId)
+  );
 }
 
 export async function upsertAnnotations(
@@ -193,18 +206,18 @@ async function revalidatePdfBlob(docId: number): Promise<Blob> {
 
 // ---------- positions ----------
 
-export async function getDocPosition(id: number): Promise<api.DocPosition> {
-  try {
-    const pos = await api.getDocPosition(id);
-    await offline.cachePosition(id, pos);
-    return pos;
-  } catch (e) {
-    if (!offline.isOnline()) {
+export function getDocPosition(id: number): Promise<api.DocPosition> {
+  return networkFirst(
+    async () => {
+      const pos = await api.getDocPosition(id);
+      await offline.cachePosition(id, pos);
+      return pos;
+    },
+    async () => {
       const cached = await offline.getCachedPosition(id);
-      if (cached) return cached as api.DocPosition;
+      return cached ? (cached as api.DocPosition) : undefined;
     }
-    throw e;
-  }
+  );
 }
 
 export async function saveDocPosition(
