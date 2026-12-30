@@ -17,7 +17,7 @@ const (
 )
 
 // GetPosition handles GET /api/documents/:id/position — the saved reading
-// position of the current user in this document, or 404 when never saved.
+// position of the current user in this document, or 204 when never saved.
 func (s *Server) GetPosition(c *gin.Context) {
 	id, ok := parseID(c, "id")
 	if !ok {
@@ -28,7 +28,11 @@ func (s *Server) GetPosition(c *gin.Context) {
 	}
 	var p models.DocumentPosition
 	if err := s.db.Where("owner_id = ? AND doc_id = ?", userID(c), id).First(&p).Error; err != nil {
-		fail(c, http.StatusNotFound, "no saved position")
+		// The document exists but no position was ever saved — not an error.
+		// 204 (not 404) keeps first-open-of-every-document out of the error
+		// logs; the client maps 204 to "no position" (api.ts request()).
+		// Ownership failures above still answer 404.
+		c.Status(http.StatusNoContent)
 		return
 	}
 	respond(c, http.StatusOK, p)

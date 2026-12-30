@@ -561,10 +561,10 @@ func TestDocumentPosition(t *testing.T) {
 	doc := uploadPDF(t, r, map[string]string{"title": "pos-doc"})
 	path := "/api/documents/" + itoa(doc.ID) + "/position"
 
-	// never saved -> 404
+	// never saved -> 204 (not an error; ownership failures below stay 404)
 	rec := do(t, r, http.MethodGet, path, nil, "")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 before any save, got %d", rec.Code)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected 204 before any save, got %d", rec.Code)
 	}
 
 	// save initial position

@@ -100,12 +100,11 @@
   });
 
   // Parse the URL synchronously at component init — BEFORE any $effect can
-  // run. Previously urlToState() ran in onMount, but $effect executes first
-  // on mount: the mirror effect saw the default root state, computed '/'
-  // as the canonical URL and replaceState'd it — stripping ?folder=… on
-  // every mount. That is what broke the editor back button: it navigated
-  // to /?folder=10 correctly, and the library mount immediately ate the
-  // parameter (deep links on fresh loads were equally affected).
+  // run. Invariant: the mirror effect below must never observe the default
+  // root state while the address bar carries ?folder=…/ ?tag=…/ ?q=…,
+  // otherwise it replaceState's the URL to '/' and strips the deep link.
+  // $effect executes before onMount on first mount, so onMount must not be
+  // the place that parses the URL.
   if (typeof window !== 'undefined') {
     urlToState();
     prevNav = { folder: store.selFolder, tag: store.selTag };

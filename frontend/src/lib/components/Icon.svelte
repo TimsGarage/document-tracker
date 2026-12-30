@@ -2,8 +2,8 @@
   /**
    * Bundled Material Symbols icon (inline SVG, no font fetch).
    * Path data lives in icons.ts — icons render instantly even on slow
-   * networks, where the Google Fonts ligature font used to flash raw
-   * icon names ("arrow_back") before the font arrived.
+   * networks: no font fetch means icon names never flash as raw text
+   * ("arrow_back") before a font arrives.
    */
   import { ICONS, ICON_VIEW_BOX } from './icons';
 

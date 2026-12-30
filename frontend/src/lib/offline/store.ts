@@ -99,14 +99,11 @@ export interface PendingOp {
 }
 
 export async function queuePendingOp(op: Omit<PendingOp, 'id' | 'createdAt'>): Promise<void> {
+  // Flushing happens in connectivity.ts (online event, visibilitychange,
+  // 30s interval) — it attaches fresh CSRF tokens, which a service-worker
+  // flush cannot. The old SW 'flush-ops' sync handler was removed for that
+  // reason; do not re-add one without solving CSRF first.
   await offlineDB.put(STORE.pendingOps, { ...op, createdAt: Date.now() });
-  // Register background sync if available (browser only)
-  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      await (reg as any).sync?.register('flush-ops');
-    } catch { /* sync not available */ }
-  }
 }
 
 export async function getPendingOps(): Promise<PendingOp[]> {

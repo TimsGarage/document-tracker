@@ -1,4 +1,6 @@
-/// Documentos service worker — offline app shell + background sync
+/// Documentos service worker — offline app shell.
+/// Pending-op flushing lives in connectivity.ts (attaches fresh CSRF tokens);
+/// a SW-side flush cannot, so the old sync handler was removed.
 // Cache name is versioned: bump it whenever the caching strategy changes so
 // activate() purges stale entries (a hardcoded name once served old buggy JS
 // to clients forever, making deployments invisible to returning users).
@@ -111,60 +113,3 @@ self.addEventListener('fetch', (e) => {
     );
   }
 });
-
-// Background sync: flush pending ops when connectivity returns
-self.addEventListener('sync', (e) => {
-  if (e.tag === 'flush-ops') {
-    e.waitUntil(flushPendingOps());
-  }
-});
-
-async function flushPendingOps() {
-  const db = await openDB();
-  if (!db) return;
-  return new Promise((resolve) => {
-    const tx = db.transaction('pending-ops', 'readwrite');
-    const store = tx.objectStore('pending-ops');
-    const req = store.getAll();
-    req.onsuccess = async () => {
-      const pending = req.result || [];
-      for (const entry of pending) {
-        try {
-          const res = await fetch(entry.url, {
-            method: entry.method,
-            headers: entry.headers,
-            body: entry.body,
-            credentials: 'include',
-          });
-          if (res.ok) store.delete(entry.id);
-        } catch { /* still offline, keep for next sync */ }
-      }
-    };
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => resolve();
-  });
-}
-
-// Open the SAME database the app uses. Do NOT create stores here —
-// the app's db.ts owns the schema. If the DB doesn't exist yet, bail.
-function openDB() {
-  return new Promise((resolve) => {
-    if (typeof indexedDB === 'undefined') return resolve(null);
-    const req = indexedDB.open('documentos-offline');
-    req.onsuccess = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains('pending-ops')) {
-        db.close();
-        return resolve(null);
-      }
-      resolve(db);
-    };
-    req.onerror = () => resolve(null);
-    // If the DB doesn't exist, onupgradeneeded fires — don't create anything,
-    // just abort so the app creates the full schema on next launch.
-    req.onupgradeneeded = () => {
-      req.transaction.abort();
-      resolve(null);
-    };
-  });
-}

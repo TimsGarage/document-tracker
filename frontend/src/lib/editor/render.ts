@@ -29,8 +29,8 @@ export function strokePoints(pv: PageView, d: StrokeData): string {
 type Point = [number, number];
 
 /** Smooth centerline for legacy constant-width strokes. Memoized per data
- *  object + scale: scroll-frame re-culls and sync-driven ops swaps used to
- *  rebuild every path string on every frame. */
+ *  object + scale because scroll-frame re-culls and sync-driven ops swaps
+ *  re-evaluate every path string on every frame. */
 const centerlineCache = new WeakMap<object, { scale: number; path: string }>();
 
 export function strokeCenterlinePath(pv: PageView, d: StrokeData): string {

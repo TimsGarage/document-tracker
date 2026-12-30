@@ -78,12 +78,14 @@ async function request<T>(path: string, init?: RequestInit & { noRedirect?: bool
       }
       sessionStorage.setItem('auth401', String(n + 1));
       // return_to must be a relative path: the backend sanitizes it with
-      // SanitizeRedirect, which rejects absolute URLs and falls back to "/"
-      // (that used to kick expired sessions back to the folder list).
+      // SanitizeRedirect, which rejects absolute URLs and falls back to "/".
       const returnTo = window.location.pathname + window.location.search;
       window.location.assign(`${apiBase()}/auth/login?return_to=${encodeURIComponent(returnTo)}`);
     }
   }
+  // Any non-401 response means the session worked — reset the 401 streak so
+  // two unrelated expiries in one tab session cannot trip the loop guard.
+  if (res.status !== 401 && typeof sessionStorage !== 'undefined') sessionStorage.removeItem('auth401');
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`;
     try {

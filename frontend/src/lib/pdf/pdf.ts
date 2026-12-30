@@ -1,5 +1,7 @@
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
+import type { TextItemLike } from './geometry';
+
 /**
  * Font/CMap data served from static/pdfjs/ (copied from pdfjs-dist at build
  * time, see scripts/copy-pdfjs-assets.mjs). Without these, getTextContent
@@ -9,11 +11,10 @@ import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
  * split-host deployments too.
  */
 const PDFJS_FONT_OPTIONS = {
-	standardFontDataUrl: '/pdfjs/standard_fonts/',
-	cMapUrl: '/pdfjs/cmaps/',
-	cMapPacked: true
+  standardFontDataUrl: '/pdfjs/standard_fonts/',
+  cMapUrl: '/pdfjs/cmaps/',
+  cMapPacked: true
 };
-import type { TextItemLike } from './geometry';
 
 // pdf.js (~450 KB) is imported lazily in PdfDoc.load so the library page and
 // app shell don't pay for it; only the editor route triggers the download.
@@ -80,9 +81,8 @@ export class PdfDoc {
 }
 
 /** Text extractions run through this chain so only ONE page's getTextContent
- *  runs at a time. Mounting a window of pages used to fire every extraction
- *  simultaneously, and the main-thread bursts froze the UI for seconds while
- *  scrolling through a text-heavy PDF (iPad). */
+ *  runs at a time: concurrent extractions burst the main thread and freeze
+ *  the UI for seconds while scrolling a text-heavy PDF (iPad). */
 let textChain: Promise<void> = Promise.resolve();
 
 export function scheduleTextExtraction(view: PageView): Promise<void> {
