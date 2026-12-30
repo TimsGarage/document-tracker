@@ -5,12 +5,12 @@
   import { onMount } from 'svelte';
   import { auth } from '$lib/auth.svelte';
   import { loadPrefs, flushPrefs, prefs, applyTheme, cachedTheme } from '$lib/prefs.svelte';
-  import { initConnectivity, __setCsrfProvider } from '$lib/connectivity';
+  import { initConnectivity, setFlushCsrfProvider } from '$lib/connectivity';
 
   let { children }: { children: Snippet } = $props();
 
   // Wire CSRF token provider for background sync flushes
-  __setCsrfProvider(() => auth.getCsrfToken());
+  setFlushCsrfProvider(() => auth.getCsrfToken());
 
   // Load the backend session once, then guard: anonymous users are sent into
   // the backend login flow (backend -> Tapu -> back to /auth/callback).

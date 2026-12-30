@@ -1,6 +1,6 @@
 import { TapuBackendAuth } from '@timsgarage/svelte-auth/backend';
 import type { TapuUser } from '@timsgarage/svelte-auth';
-import { apiBase, __setCsrfProvider } from './api';
+import { apiBase, setRequestCsrfProvider } from './api';
 import { cacheSession, getCachedSession, clearCachedSession } from './offline/store';
 
 /**
@@ -98,4 +98,4 @@ class AuthState {
 export const auth = new AuthState();
 
 // api.ts attaches the CSRF token to mutation requests from here.
-__setCsrfProvider(() => auth.getCsrfToken());
+setRequestCsrfProvider(() => auth.getCsrfToken());

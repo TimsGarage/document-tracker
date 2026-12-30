@@ -2,19 +2,8 @@
 // Strategy: network-first for reads (refresh cache), cache-first for offline.
 // Writes go to network; on failure they're queued in IndexedDB for background sync.
 
-import { offlineDB } from './db';
+import { offlineDB, STORES as STORE } from './db';
 import type { AnnotationOp, DocumentDto, Folder, Tag } from '$lib/types';
-
-const STORE = {
-  documents: 'documents',
-  folders: 'folders',
-  tags: 'tags',
-  annotations: 'annotations',
-  pdfBlobs: 'pdf-blobs',
-  pendingOps: 'pending-ops',
-  authSession: 'auth-session',
-  positions: 'positions',
-} as const;
 
 function isOnline(): boolean {
   if (typeof navigator === 'undefined') return true;
@@ -148,4 +137,4 @@ export async function getCachedPosition(docId: number): Promise<unknown> {
   return offlineDB.get(STORE.positions, docId);
 }
 
-export { isOnline, STORE };
+export { isOnline };

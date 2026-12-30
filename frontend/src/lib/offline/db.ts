@@ -5,6 +5,22 @@
 const DB_NAME = 'documentos-offline';
 const DB_VERSION = 1;
 
+/**
+ * Object-store names — defined HERE, once. db.ts creates them in
+ * onupgradeneeded; offline/store.ts imports them as STORE. Never hardcode
+ * a store name anywhere else: a schema change must touch one file only.
+ */
+export const STORES = {
+  documents: 'documents',
+  folders: 'folders',
+  tags: 'tags',
+  annotations: 'annotations',
+  pdfBlobs: 'pdf-blobs',
+  pendingOps: 'pending-ops',
+  authSession: 'auth-session',
+  positions: 'positions'
+} as const;
+
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function hasIDB(): boolean {
@@ -56,31 +72,22 @@ function openDB(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains('documents')) {
-        db.createObjectStore('documents', { keyPath: 'id' });
+      const create = (name: string, keyPath: string, autoIncrement = false) => {
+        if (!db.objectStoreNames.contains(name)) {
+          db.createObjectStore(name, { keyPath, autoIncrement });
+        }
+      };
+      create(STORES.documents, 'id');
+      create(STORES.folders, 'id');
+      create(STORES.tags, 'id');
+      if (!db.objectStoreNames.contains(STORES.annotations)) {
+        const store = db.createObjectStore(STORES.annotations, { keyPath: 'id' });
+        store.createIndex('docId', 'docId', { unique: false });
       }
-      if (!db.objectStoreNames.contains('folders')) {
-        db.createObjectStore('folders', { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains('tags')) {
-        db.createObjectStore('tags', { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains('annotations')) {
-        const s = db.createObjectStore('annotations', { keyPath: 'id' });
-        s.createIndex('docId', 'docId', { unique: false });
-      }
-      if (!db.objectStoreNames.contains('pdf-blobs')) {
-        db.createObjectStore('pdf-blobs', { keyPath: 'docId' });
-      }
-      if (!db.objectStoreNames.contains('pending-ops')) {
-        db.createObjectStore('pending-ops', { keyPath: 'id', autoIncrement: true });
-      }
-      if (!db.objectStoreNames.contains('auth-session')) {
-        db.createObjectStore('auth-session', { keyPath: 'key' });
-      }
-      if (!db.objectStoreNames.contains('positions')) {
-        db.createObjectStore('positions', { keyPath: 'docId' });
-      }
+      create(STORES.pdfBlobs, 'docId');
+      create(STORES.pendingOps, 'id', true);
+      create(STORES.authSession, 'key');
+      create(STORES.positions, 'docId');
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

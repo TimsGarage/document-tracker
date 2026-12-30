@@ -47,7 +47,7 @@ beforeEach(() => {
   fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ scrollTop: 0, scrollLeft: 0, zoom: 1 }), { status: 200 }));
   vi.stubGlobal('fetch', fetchMock);
   api.__setApiBase('http://api.test');
-  api.__setCsrfProvider(() => 'csrf');
+  api.setRequestCsrfProvider(() => 'csrf');
 });
 
 afterEach(() => {

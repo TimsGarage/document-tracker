@@ -67,7 +67,7 @@ export async function flushPendingOps(): Promise<{ flushed: number; failed: numb
 
 // CSRF token provider — set by auth module to avoid circular imports
 let getCsrfToken: () => string = () => '';
-export function __setCsrfProvider(fn: () => string): void {
+export function setFlushCsrfProvider(fn: () => string): void {
   getCsrfToken = fn;
 }
 

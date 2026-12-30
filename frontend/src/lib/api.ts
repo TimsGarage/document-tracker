@@ -3,7 +3,7 @@ import type { AnnotationOp, DocumentDto, Folder, Tag } from './types';
 // CSRF provider is registered by auth.svelte.ts at app start (kept indirect
 // so unit tests can import this module without the Svelte runes runtime).
 let csrfProvider: () => string = () => '';
-export function __setCsrfProvider(fn: () => string): void {
+export function setRequestCsrfProvider(fn: () => string): void {
   csrfProvider = fn;
 }
 

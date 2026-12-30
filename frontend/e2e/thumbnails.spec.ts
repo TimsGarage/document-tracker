@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockLibraryApi } from './mock-library';
 
 /**
  * Thumbnail loading must be silent: no console errors for cards without a
@@ -15,30 +16,11 @@ test.describe('library thumbnails', () => {
     let thumbStored = false;
     const thumbRequests: string[] = [];
 
-    await page.route('**/auth/me', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        authenticated: true, user: { sub: 'u', preferred_username: 't' }, csrfToken: 'c' }
-      )})
-    );
-    await page.route('**/api/preferences', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: '{"data":null}' })
-    );
-    await page.route('**/api/folders', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-    );
-    await page.route('**/api/tags', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-    );
-    await page.route('**/api/documents?*', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
+    await mockLibraryApi(page, {
+      docs: [
         { id: 1, title: 'No Preview Doc', fileName: 'a.pdf', size: 100, folderId: null, tags: [], createdAt: '', updatedAt: '2026-01-01T00:00:00Z' }
-      ]) })
-    );
-    await page.route('**/api/documents', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-        { id: 1, title: 'No Preview Doc', fileName: 'a.pdf', size: 100, folderId: null, tags: [], createdAt: '', updatedAt: '2026-01-01T00:00:00Z' }
-      ]) })
-    );
+      ]
+    });
 
     // Thumbnail: 204 until a preview is uploaded, then serve a real PNG.
     await page.route('**/api/documents/1/thumb*', async (route) => {
