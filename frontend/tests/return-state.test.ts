@@ -77,9 +77,15 @@ describe('per-view scroll memory', () => {
   });
 });
 
-describe('no sessionStorage available (SSR/private mode)', () => {
+describe('storage that throws (Safari private mode)', () => {
   it('does not throw and returns defaults', () => {
-    vi.unstubAllGlobals();
+    // Node 26 ships a working built-in sessionStorage global, so "no storage"
+    // can't be simulated by unstubbing — simulate denied access instead.
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => { throw new Error('denied'); },
+      setItem: () => { throw new Error('denied'); },
+      removeItem: () => { throw new Error('denied'); }
+    });
     expect(() => saveLibraryUrl('/?folder=1')).not.toThrow();
     expect(loadLibraryUrl()).toBeNull();
     expect(() => saveViewScroll('k', 5)).not.toThrow();

@@ -15,16 +15,32 @@ function store(): Storage | null {
   }
 }
 
+/** Reads/writes are guarded individually: Safari private mode lets you
+ *  acquire sessionStorage but throws on every method call. */
+function readRaw(key: string): string | null {
+  try {
+    return store()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeRaw(key: string, value: string): void {
+  try {
+    store()?.setItem(key, value);
+  } catch { /* private mode / quota — session memory just won't persist */ }
+}
+
 /** Remember the library URL to return to when leaving a PDF. */
 export function saveLibraryUrl(url: string): void {
-  store()?.setItem(URL_KEY, url);
+  writeRaw(URL_KEY, url);
 }
 
 /** The stored library URL, or null. Only same-origin absolute paths are
  *  accepted (no protocol-relative //host URLs) so this can't be abused as an
  *  open redirect. */
 export function loadLibraryUrl(): string | null {
-  const url = store()?.getItem(URL_KEY) ?? null;
+  const url = readRaw(URL_KEY);
   if (!url || !url.startsWith('/') || url.startsWith('//')) return null;
   return url;
 }
@@ -38,21 +54,17 @@ export function viewKey(folder: number | 'unfiled' | null, tag: number | null, q
 
 /** Remember the scroll offset of a library view. */
 export function saveViewScroll(key: string, top: number): void {
-  const s = store();
-  if (!s) return;
   try {
-    const all = JSON.parse(s.getItem(SCROLL_KEY) ?? '{}') as Record<string, number>;
+    const all = JSON.parse(readRaw(SCROLL_KEY) ?? '{}') as Record<string, number>;
     all[key] = Math.max(0, Math.round(top));
-    s.setItem(SCROLL_KEY, JSON.stringify(all));
+    writeRaw(SCROLL_KEY, JSON.stringify(all));
   } catch { /* ignore corrupt state */ }
 }
 
 /** The remembered scroll offset of a library view (0 when unknown). */
 export function loadViewScroll(key: string): number {
-  const s = store();
-  if (!s) return 0;
   try {
-    const all = JSON.parse(s.getItem(SCROLL_KEY) ?? '{}') as Record<string, number>;
+    const all = JSON.parse(readRaw(SCROLL_KEY) ?? '{}') as Record<string, number>;
     const top = all[key];
     return typeof top === 'number' && Number.isFinite(top) ? Math.max(0, top) : 0;
   } catch {
