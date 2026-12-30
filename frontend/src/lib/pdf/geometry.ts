@@ -76,7 +76,7 @@ export function clamp(v: number, lo: number, hi: number): number {
 }
 
 /** Pick the line index nearest to a point (vertical containment with padding). */
-function pickLineIndex(lines: TextItemLike[][], p: PdfPoint): number {
+function pickLineIndex(lines: TextItemLike[][], p: PdfPoint, split: number | null = null): number {
   // Column-aware: prefer lines whose horizontal span (padded) contains the
   // point, so a click in the right column never snaps to a left-column line
   // at the same height. Falls back to vertical-only when no line qualifies
@@ -85,9 +85,19 @@ function pickLineIndex(lines: TextItemLike[][], p: PdfPoint): number {
   const xQualified = lines
     .map((line, i) => ({ i, r: lineBoundingRect(line) }))
     .filter(({ r }) => p.x >= r.x - hPad(r) && p.x <= rectRight(r) + hPad(r));
-  const candidates = xQualified.length
-    ? xQualified
-    : lines.map((line, i) => ({ i, r: lineBoundingRect(line) }));
+  let candidates = xQualified;
+  if (!candidates.length && split !== null) {
+    // No line's span contains the point (short line, gutter click): stay on
+    // the point's side of the gutter instead of jumping to the other column.
+    const side = p.x < split ? -1 : 1;
+    const sameSide = lines
+      .map((line, i) => ({ i, r: lineBoundingRect(line) }))
+      .filter(({ r }) => Math.sign(r.x + r.w / 2 - split) === side);
+    if (sameSide.length) candidates = sameSide;
+  }
+  if (!candidates.length) {
+    candidates = lines.map((line, i) => ({ i, r: lineBoundingRect(line) }));
+  }
   let best = candidates[0]?.i ?? 0;
   let bestScore = Infinity;
   for (const { i, r } of candidates) {
@@ -131,8 +141,8 @@ interface CharLoc {
 }
 
 /** Locate the character nearest to a point (line by vertical position, then char by x). */
-function locateChar(lines: TextItemLike[][], p: PdfPoint): CharLoc {
-  const li = pickLineIndex(lines, p);
+function locateChar(lines: TextItemLike[][], p: PdfPoint, split: number | null = null): CharLoc {
+  const li = pickLineIndex(lines, p, split);
   const chars = lineChars(lines[li]);
   let ci = 0;
   let bd = Infinity;
@@ -150,7 +160,7 @@ function locateChar(lines: TextItemLike[][], p: PdfPoint): CharLoc {
 export function charRectAt<T extends TextItemLike>(items: T[], point: PdfPoint): PdfRect | null {
   const lines = groupIntoLines(items);
   if (!lines.length) return null;
-  const { li, ci } = locateChar(lines, point);
+  const { li, ci } = locateChar(lines, point, detectColumnSplit(items));
   const chars = lineChars(lines[li]);
   return chars.length ? chars[ci].rect : null;
 }
@@ -163,7 +173,7 @@ export function charRectAt<T extends TextItemLike>(items: T[], point: PdfPoint):
 export function wordQuadAt<T extends TextItemLike>(items: T[], point: PdfPoint): number[] | null {
   const lines = groupIntoLines(items);
   if (!lines.length) return null;
-  const { li, ci } = locateChar(lines, point);
+  const { li, ci } = locateChar(lines, point, detectColumnSplit(items));
   const chars = lineChars(lines[li]);
   if (!chars.length) return null;
   let a = ci;
@@ -182,7 +192,9 @@ export function wordQuadAt<T extends TextItemLike>(items: T[], point: PdfPoint):
 export function lineQuadAt<T extends TextItemLike>(items: T[], point: PdfPoint): number[] | null {
   const lines = groupIntoLines(items);
   if (!lines.length) return null;
-  return quadFromRect(lineBoundingRect(lines[pickLineIndex(lines, point)]));
+  return quadFromRect(
+    lineBoundingRect(lines[pickLineIndex(lines, point, detectColumnSplit(items))])
+  );
 }
 
 /**
@@ -199,8 +211,9 @@ export function selectionQuads<T extends TextItemLike>(
 ): number[][] {
   const lines = groupIntoLines(items); // top-to-bottom
   if (!lines.length) return [];
-  const A = locateChar(lines, anchor);
-  const C = locateChar(lines, caret);
+  const split = detectColumnSplit(items);
+  const A = locateChar(lines, anchor, split);
+  const C = locateChar(lines, caret, split);
   // normalize to reading order: line asc, then char asc
   const aBeforeC = A.li < C.li || (A.li === C.li && A.ci <= C.ci);
   const S = aBeforeC ? A : C;
@@ -256,7 +269,7 @@ function sameLine(a: PdfRect, b: PdfRect): boolean {
  * single-column pages (word gaps never align vertically through every line)
  * from being misdetected.
  */
-const MIN_GUTTER = 20;
+const MIN_GUTTER = 14;
 const splitCache = new WeakMap<object, number | null>();
 
 export function detectColumnSplit<T extends TextItemLike>(items: T[]): number | null {
@@ -269,32 +282,57 @@ export function detectColumnSplit<T extends TextItemLike>(items: T[]): number | 
 }
 
 function computeColumnSplit<T extends TextItemLike>(items: T[]): number | null {
+  const its = items.filter((it) => it.rect.w > 0);
   const edges = new Set<number>();
-  for (const it of items) {
-    if (it.rect.w <= 0) continue;
+  for (const it of its) {
     edges.add(it.rect.x);
     edges.add(rectRight(it.rect));
   }
   const sorted = [...edges].sort((a, b) => a - b);
-  const maxCrossers = Math.max(2, Math.floor(items.length * 0.05));
-  let best: { x: number; balance: number } | null = null;
+  // Full-width elements (title, authors, abstract, footers) may cross the
+  // gutter; allow a few, capped so dense single-column text (where the
+  // crossing count at any x approx the line count) can never qualify.
+  const maxCrossers = Math.min(Math.max(4, Math.ceil(its.length * 0.05)), 12);
+  // Crossing count is constant between consecutive edges; evaluate each
+  // interval at its midpoint and find the widest run of low-crossing
+  // intervals. Unlike a single empty strip, this tolerates items that end
+  // inside the gutter (page numbers, footers) — they only raise the count
+  // across their own span.
+  const iv: { a: number; b: number; c: number }[] = [];
   for (let i = 0; i + 1 < sorted.length; i++) {
     const a = sorted[i];
     const b = sorted[i + 1];
-    if (b - a < MIN_GUTTER) continue;
-    // consecutive edges ⇒ any item touching (a,b) fully spans the strip
-    let crossers = 0;
-    let left = 0;
-    let right = 0;
-    for (const it of items) {
-      if (it.rect.w <= 0) continue;
-      if (it.rect.x < b && rectRight(it.rect) > a) crossers++;
-      else if (rectRight(it.rect) <= a) left++;
-      else right++;
+    const m = (a + b) / 2;
+    let c = 0;
+    for (const it of its) if (it.rect.x < m && rectRight(it.rect) > m) c++;
+    iv.push({ a, b, c });
+  }
+  let best: { x: number; balance: number; width: number } | null = null;
+  let runStart = -1;
+  for (let i = 0; i <= iv.length; i++) {
+    const low = i < iv.length && iv[i].c <= maxCrossers;
+    if (low && runStart < 0) runStart = i;
+    if (!low && runStart >= 0) {
+      const a = iv[runStart].a;
+      const b = iv[i - 1].b;
+      if (b - a >= MIN_GUTTER) {
+        let left = 0;
+        let right = 0;
+        for (const it of its) {
+          const cx = it.rect.x + it.rect.w / 2;
+          if (cx < a) left++;
+          else if (cx > b) right++;
+        }
+        if (left >= 3 && right >= 3) {
+          const balance = Math.min(left, right);
+          const width = b - a;
+          if (!best || balance > best.balance || (balance === best.balance && width > best.width)) {
+            best = { x: (a + b) / 2, balance, width };
+          }
+        }
+      }
+      runStart = -1;
     }
-    if (crossers > maxCrossers || left < 3 || right < 3) continue;
-    const balance = Math.min(left, right);
-    if (!best || balance > best.balance) best = { x: (a + b) / 2, balance };
   }
   return best ? best.x : null;
 }

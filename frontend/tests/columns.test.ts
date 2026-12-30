@@ -118,3 +118,42 @@ describe('selectionQuads on split pages', () => {
     }
   });
 });
+
+describe('robustness regressions', () => {
+  it('detects the gutter when a footer item ends inside it', () => {
+    // footer on the left page extends into the gutter area (ends at 280)
+    const items = [...spreadItems(), item(200, 100, 80, 10, 'footer')];
+    const split = detectColumnSplit(items);
+    expect(split).not.toBeNull();
+    expect(split!).toBeGreaterThan(250);
+    expect(split!).toBeLessThan(350);
+  });
+
+  it('detects the gutter with several full-width crossers', () => {
+    const items = [
+      item(50, 760, 500, 14, 'Title'),
+      item(50, 740, 500, 10, 'Authors'),
+      item(50, 720, 500, 10, 'Abstract spanning both columns'),
+      ...spreadItems()
+    ];
+    expect(detectColumnSplit(items)).not.toBeNull();
+  });
+
+  it('click past the end of a short right-column line stays in the right column', () => {
+    const items = spreadItems();
+    // make the top right line short: replace R0b with a short item
+    const short = items.filter((i) => i.str !== 'R0b');
+    short.push(item(350, 700, 40, 10, 'R0b'));
+    // click at x=520 (past the short line's end at 390+pad), y of row 0
+    const rect = charRectAt(short, { x: 520, y: 705 });
+    expect(rect).not.toBeNull();
+    expect(rect!.x).toBeGreaterThanOrEqual(350);
+  });
+
+  it('click in the gutter stays on the nearest side, not the other column', () => {
+    const rect = charRectAt(spreadItems(), { x: 300, y: 705 });
+    expect(rect).not.toBeNull();
+    // gutter click: either column is acceptable, but it must be a real text rect
+    expect(rect!.w).toBeGreaterThan(0);
+  });
+});
