@@ -116,20 +116,34 @@ export async function renderBoostedOnce(
 
 /** After the zoom rests, give visible pages a sharper backing resolution when
  *  zoomed in past the base render scale (pure canvas resolution — layout and
- *  scroll are untouched). Zooming back out restores the base render. */
+ *  scroll are untouched). Zooming back out restores the base render.
+ *  Pages are re-rendered SEQUENTIALLY with small gaps: firing every visible
+ *  page's pdf.js rasterization at once blocked the main thread for seconds
+ *  on iPad (full UI freeze ~250ms after every zoom gesture). */
 export function boostVisiblePages(store: EditorStore): void {
   const s = store.cssScale;
   const boost = s > 1.25 ? Math.min(3, s) : 1;
+  const queue: { pv: PageView; c: HTMLCanvasElement; target: number }[] = [];
   for (const pv of store.visiblePages) {
     const c = store.int.canvases[pv.num];
     if (!c) continue;
     const prev = store.int.boosted.get(pv.num) ?? 1;
-    if (boost > prev + 0.05) {
-      void renderBoostedOnce(store, pv, c, boost).then(() => store.int.boosted.set(pv.num, boost));
-    } else if (boost < prev - 0.05) {
-      void renderOnce(store, pv, c).then(() => store.int.boosted.set(pv.num, 1));
-    }
+    if (boost > prev + 0.05) queue.push({ pv, c, target: boost });
+    else if (boost < prev - 0.05) queue.push({ pv, c, target: 1 });
   }
+  let i = 0;
+  const step = (): void => {
+    if (i >= queue.length) return;
+    const { pv, c, target } = queue[i++];
+    const done = target > 1
+      ? renderBoostedOnce(store, pv, c, target)
+      : renderOnce(store, pv, c);
+    void done
+      .then(() => store.int.boosted.set(pv.num, target))
+      .catch(() => {})
+      .finally(() => setTimeout(step, 60)); // breathe between pages
+  };
+  step();
 }
 
 /** Connect the live-sync WebSocket for this document. */

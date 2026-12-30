@@ -28,13 +28,39 @@ export function strokePoints(pv: PageView, d: StrokeData): string {
 
 type Point = [number, number];
 
-/** Smooth centerline for legacy constant-width strokes. */
+/** Smooth centerline for legacy constant-width strokes. Memoized per data
+ *  object + scale: scroll-frame re-culls and sync-driven ops swaps used to
+ *  rebuild every path string on every frame. */
+const centerlineCache = new WeakMap<object, { scale: number; path: string }>();
+
 export function strokeCenterlinePath(pv: PageView, d: StrokeData): string {
-  return smoothOpenPath(d.points.map(([x, y]) => pdfToScreen(pv, x, y)));
+  const scale = pv.viewport.scale;
+  const hit = centerlineCache.get(d as object);
+  if (hit && hit.scale === scale) return hit.path;
+  const path = smoothOpenPath(d.points.map(([x, y]) => pdfToScreen(pv, x, y)));
+  centerlineCache.set(d as object, { scale, path });
+  return path;
 }
 
 
 const pointString = ([x, y]: Point): string => `${x.toFixed(2)},${y.toFixed(2)}`;
+
+/**
+ * Cheap polyline for the in-progress stroke preview: one L command per point,
+ * no width outline, no curve smoothing. Rebuilt at most once per animation
+ * frame while drawing (samples are buffered — see pointer.ts); the full
+ * variable-width outline appears when the stroke lands as an op. The old
+ * preview rebuilt the complete outline per Pencil sample, which froze the
+ * main thread for seconds on long strokes.
+ */
+export function strokeLivePath(pv: PageView, points: [number, number][]): string {
+  let path = '';
+  for (let i = 0; i < points.length; i++) {
+    const [sx, sy] = pdfToScreen(pv, points[i][0], points[i][1]);
+    path += (i === 0 ? 'M' : 'L') + pointString([sx, sy]);
+  }
+  return path;
+}
 const midpoint = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
 /** Smooth an open polyline without adding points to the stored stroke. */
@@ -54,8 +80,19 @@ export function smoothOpenPath(points: Point[]): string {
  * Filled outline path for a variable-width stroke (per-point widths). One path
  * element regardless of point count, so dense smoothed strokes stay cheap.
  * Falls back to constant width when `widths` is absent.
- */
+ * Memoized per data object + scale (see strokeCenterlinePath). */
+const outlineCache = new WeakMap<object, { scale: number; path: string }>();
+
 export function strokeOutline(pv: PageView, d: StrokeData): string {
+  const scale = pv.viewport.scale;
+  const hit = outlineCache.get(d as object);
+  if (hit && hit.scale === scale) return hit.path;
+  const path = computeStrokeOutline(pv, d);
+  outlineCache.set(d as object, { scale, path });
+  return path;
+}
+
+function computeStrokeOutline(pv: PageView, d: StrokeData): string {
   const pts = d.points.map(([x, y]) => pdfToScreen(pv, x, y));
   const n = pts.length;
   if (n === 0) return '';

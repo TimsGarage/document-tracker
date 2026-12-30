@@ -90,6 +90,13 @@ export interface EditorInternal {
   restoring: boolean;
   /** eraser is only active while a pointer button is held down */
   erasing: boolean;
+  /** pen samples buffered between animation frames — pushing every Pencil
+   *  sample (120-240/s) straight into $state made the live preview rebuild
+   *  its full SVG path per sample (O(n²) per stroke) and froze the main
+   *  thread for seconds on long strokes */
+  pendingPts: [number, number][];
+  pendingWs: number[];
+  flushRaf: number | undefined;
 }
 
 export type { OpMap, PageView, PdfDoc, DocumentDto, HistoryEntry, PdfPoint, SyncStatus };

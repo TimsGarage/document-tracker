@@ -3,7 +3,7 @@
   import { pageOps, liveSelectionQuads } from './ops';
   // pointer gestures are handled at the scroll-container level (+page.svelte)
   // so page remounts mid-gesture can't break pan/pinch
-  import { strokeCenterlinePath, strokeOutline, quadPoints, pdfToScreen, opScreenBBox } from './render';
+  import { strokeCenterlinePath, strokeOutline, strokeLivePath, quadPoints, pdfToScreen, opScreenBBox } from './render';
   import { prefs } from '$lib/prefs.svelte';
   import type { HighlightData, StrokeData } from '$lib/types';
   import type { PageView } from '$lib/pdf/pdf';
@@ -109,21 +109,18 @@
 
   {#if store.drawing && store.drawing.page === pv.num && store.drawing.kind === 'pen'}
     {@const dd = store.drawing}
-    {#if dd.widths.length > 1}
-      <path
-        d={strokeOutline(pv, { points: dd.points, color: prefs.pen.color, width: prefs.pen.width, widths: dd.widths })}
-        fill={prefs.pen.color}
-      />
-    {:else}
-      <path
-        d={strokeCenterlinePath(pv, { points: dd.points, color: prefs.pen.color, width: prefs.pen.width })}
-        fill="none"
-        stroke={prefs.pen.color}
-        stroke-width={prefs.pen.width * pv.viewport.scale}
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    {/if}
+    <!-- Live preview: cheap polyline, rebuilt at most once per animation frame
+         (samples are buffered in pointer.ts). The full variable-width outline
+         is computed once when the stroke lands as an op — rebuilding it per
+         Pencil sample froze the main thread for seconds on long strokes. -->
+    <path
+      d={strokeLivePath(pv, dd.points)}
+      fill="none"
+      stroke={prefs.pen.color}
+      stroke-width={prefs.pen.width * pv.viewport.scale}
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
   {/if}
   {#if store.drawing && store.drawing.page === pv.num && store.drawing.kind === 'highlight'}
     {#each liveSelectionQuads(store, pv, store.drawing) as q, qi (qi)}

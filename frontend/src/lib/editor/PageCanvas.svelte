@@ -5,6 +5,7 @@
   import { pageOps, submitTextDraft } from './ops';
   import { prefs } from '$lib/prefs.svelte';
   import { renderOnce } from './document';
+  import { scheduleTextExtraction } from '$lib/pdf/pdf';
   import { pdfToScreen } from './render';
   import type { StrokeData, TextData } from '$lib/types';
   import type { PageView } from '$lib/pdf/pdf';
@@ -50,9 +51,11 @@
   const rw = $derived(stripW.right);
 
   // only mounted (visible) pages pay for text extraction; re-run when the
-  // page view object is rebuilt (zoom change)
+  // page view object is rebuilt (zoom change). Extractions are serialized
+  // through a shared chain (scheduleTextExtraction) so a window of newly
+  // mounted pages can't burst the main thread all at once.
   $effect(() => {
-    void pv.ensureText();
+    scheduleTextExtraction(pv);
   });
 
   // windowing unmounts offscreen pages; when a page remounts its canvas is a

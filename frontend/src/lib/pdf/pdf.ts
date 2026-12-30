@@ -65,6 +65,17 @@ export class PdfDoc {
 
 /** Build a renderable view of one page at the given scale. Text items are NOT
  *  extracted here (getTextContent is expensive on huge PDFs) — call ensureText(). */
+
+/** Text extractions run through this chain so only ONE page's getTextContent
+ *  runs at a time. Mounting a window of pages used to fire every extraction
+ *  simultaneously, and the main-thread bursts froze the UI for seconds while
+ *  scrolling through a text-heavy PDF (iPad). */
+let textChain: Promise<void> = Promise.resolve();
+
+export function scheduleTextExtraction(view: PageView): void {
+  textChain = textChain.then(() => view.ensureText()).catch(() => {});
+}
+
 export async function buildPageView(page: any, scale: number): Promise<PageView> {
   const viewport = page.getViewport({ scale }) as ViewportLike;
   let textLoaded = false;

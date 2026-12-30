@@ -132,16 +132,56 @@ export function onPointerMove(store: EditorStore, pv: PageView | null, e: Pointe
       const dt = Math.max(1, ev.timeStamp - drawing.smooth.t);
       const speed = Math.hypot(px - drawing.smooth.x, py - drawing.smooth.y) / (dt / 1000);
       const pt = prefs.pen.smoothing > 0 ? smoothStep(drawing.smooth, [px, py], ev.timeStamp, prefs.pen.smoothing) : [px, py];
-      drawing.points.push(pt as [number, number]);
-      drawing.widths.push(pointWidth(prefs.pen.width, ev.pressure, speed, prefs.pen.pressure, prefs.pen.tip));
+      // Buffer samples and flush into reactive state at most once per animation
+      // frame: mutating $state per sample made the live preview rebuild its
+      // entire SVG path per sample — O(n²) per stroke, multi-second main-thread
+      // freezes on long strokes (iPad).
+      int.pendingPts.push(pt as [number, number]);
+      int.pendingWs.push(pointWidth(prefs.pen.width, ev.pressure, speed, prefs.pen.pressure, prefs.pen.tip));
     }
+    scheduleSampleFlush(store);
   } else {
     drawing.caret = { x, y };
   }
 }
 
+/** Append buffered pen samples to the reactive drawing state. Called at most
+ *  once per animation frame while drawing, and synchronously on pointerup
+ *  before the stroke is handed off. */
+export function flushPendingSamples(store: EditorStore): void {
+  const int = store.int;
+  if (int.flushRaf !== undefined) {
+    cancelAnimationFrame(int.flushRaf);
+    int.flushRaf = undefined;
+  }
+  const drawing = store.drawing;
+  if (!drawing || drawing.kind !== 'pen' || int.pendingPts.length === 0) {
+    int.pendingPts.length = 0;
+    int.pendingWs.length = 0;
+    return;
+  }
+  for (let i = 0; i < int.pendingPts.length; i++) {
+    drawing.points.push(int.pendingPts[i]);
+    drawing.widths.push(int.pendingWs[i]);
+  }
+  int.pendingPts.length = 0;
+  int.pendingWs.length = 0;
+}
+
+function scheduleSampleFlush(store: EditorStore): void {
+  const int = store.int;
+  if (int.flushRaf !== undefined) return;
+  int.flushRaf = requestAnimationFrame(() => {
+    int.flushRaf = undefined;
+    flushPendingSamples(store);
+  });
+}
+
 export function onPointerUp(store: EditorStore, pv: PageView | null, e?: PointerEvent): void {
   const int = store.int;
+  // pointerup can carry the final position — flush buffered samples first so
+  // the handoff below sees the complete stroke
+  flushPendingSamples(store);
   // with capture on the container the event target is the container — resolve
   // the page from the pointer's track recorded at pointerdown
   if (e) {
@@ -211,9 +251,16 @@ export function onPointerEnd(store: EditorStore, e: PointerEvent): void {
 }
 
 export function cancelDrawing(store: EditorStore): void {
+  const int = store.int;
+  if (int.flushRaf !== undefined) {
+    cancelAnimationFrame(int.flushRaf);
+    int.flushRaf = undefined;
+  }
+  int.pendingPts.length = 0;
+  int.pendingWs.length = 0;
   store.drawing = null;
   store.strokeId = null;
-  store.int.fingerPanId = null;
+  int.fingerPanId = null;
 }
 
 /** Hover char rect for the indicator (null when not over text). */

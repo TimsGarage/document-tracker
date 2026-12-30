@@ -174,7 +174,10 @@ export class EditorStore {
 		lastScroll: { top: 0, left: 0 },
 		viewRestored: false,
 		restoring: false,
-		erasing: false
+		erasing: false,
+		pendingPts: [],
+		pendingWs: [],
+		flushRaf: undefined
 	};
 
 	constructor(readonly docId: number) {}
