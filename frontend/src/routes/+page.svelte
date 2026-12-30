@@ -11,7 +11,7 @@
   import EditDocModal from '$lib/library/EditDocModal.svelte';
   import { LibraryStore } from '$lib/library/store.svelte';
   import { loadPrefs } from '$lib/prefs.svelte';
-  import { saveLibraryUrl, loadViewScroll, saveViewScroll, viewKey } from '$lib/library/returnState';
+  import { saveLibraryUrl, loadViewScroll, saveViewScroll, viewKey, editorUrl } from '$lib/library/returnState';
 
   const store = new LibraryStore();
 
@@ -245,7 +245,7 @@
             {#each store.searchHits as hit (hit.kind + hit.docId + (hit.page ?? 0) + (hit.opId ?? ''))}
               <button
                 class="hit"
-                onclick={() => goto(hit.page ? `/editor/${hit.docId}?page=${hit.page}` : `/editor/${hit.docId}`)}
+                onclick={() => goto(editorUrl(hit.docId, hit.page ?? undefined))}
               >
                 <Icon name={hit.kind === 'page' ? 'article' : hit.kind === 'annotation' ? 'text_fields' : 'picture_as_pdf'} size={17} />
                 <span class="hit-main">

@@ -36,13 +36,38 @@ export function saveLibraryUrl(url: string): void {
   writeRaw(URL_KEY, url);
 }
 
-/** The stored library URL, or null. Only same-origin absolute paths are
- *  accepted (no protocol-relative //host URLs) so this can't be abused as an
- *  open redirect. */
-export function loadLibraryUrl(): string | null {
-  const url = readRaw(URL_KEY);
+/** Validate a candidate library return URL: same-origin absolute paths only
+ *  (no protocol-relative //host URLs) so this can't be abused as an open
+ *  redirect. Returns null when invalid. */
+export function sanitizeLibraryUrl(url: string | null): string | null {
   if (!url || !url.startsWith('/') || url.startsWith('//')) return null;
   return url;
+}
+
+/** The stored library URL, or null. */
+export function loadLibraryUrl(): string | null {
+  return sanitizeLibraryUrl(readRaw(URL_KEY));
+}
+
+/** The library URL currently in the address bar (the library mirrors its
+ *  folder/tag/search state into the query string). */
+export function currentLibraryPath(): string {
+  try {
+    return typeof location !== 'undefined' ? location.pathname + location.search : '/';
+  } catch {
+    return '/';
+  }
+}
+
+/** Editor URL for a document that carries the return context in the
+ *  navigation itself (`?from=`), so going back works even when the library
+ *  page was loaded from an older cached bundle than the editor — stored
+ *  session state alone could not guarantee that. */
+export function editorUrl(docId: number, page?: number): string {
+  const params = new URLSearchParams();
+  params.set('from', currentLibraryPath());
+  if (page && page > 0) params.set('page', String(page));
+  return `/editor/${docId}?${params.toString()}`;
 }
 
 /** Stable key for a library view (folder / tag / search combination). */

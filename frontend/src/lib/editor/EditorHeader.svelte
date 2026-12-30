@@ -1,12 +1,13 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import IconButton from '$lib/components/IconButton.svelte';
   import ToolButton from '$lib/components/ToolButton.svelte';
   import ToolGroup from '$lib/components/ToolGroup.svelte';
   import ThemeToggle from '$lib/components/ThemeToggle.svelte';
   import { zoomBy, gotoPage } from './view';
   import { exportAnnotationsJson, importAnnotationsJson, exportPdfBurnIn, ocrScannedPages } from './export';
-  import { loadLibraryUrl } from '$lib/library/returnState';
+  import { loadLibraryUrl, sanitizeLibraryUrl } from '$lib/library/returnState';
   import type { EditorStore } from './store.svelte';
 
   let { store }: { store: EditorStore } = $props();
@@ -15,10 +16,13 @@
   let ocrBusy = $state(false);
   let ocrProgress = $state('');
 
-  /** Back to the library view the user came from (folder + filters + scroll
-   *  are restored there) — per-session memory, falls back to the root. */
+  /** Back to the library view the user came from. Primary source is the
+   *  `?from=` param carried in the navigation itself (works even when the
+   *  library tab runs an older cached bundle); the per-session remembered
+   *  URL is the fallback, then the root. */
   function backToLibrary(): void {
-    goto(loadLibraryUrl() ?? '/');
+    const from = sanitizeLibraryUrl(page.url.searchParams.get('from'));
+    goto(from ?? loadLibraryUrl() ?? '/');
   }
 </script>
 

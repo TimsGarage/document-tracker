@@ -5,6 +5,7 @@
   import TagChip from '$lib/components/TagChip.svelte';
   import { fmtSize, fmtRelativeDate, type LibraryStore } from './store.svelte';
   import { ensureThumbnail } from '$lib/pdf/extract';
+  import { editorUrl } from './returnState';
   import type { DocumentDto } from '$lib/types';
 
   let { store, doc }: { store: LibraryStore; doc: DocumentDto } = $props();
@@ -25,8 +26,8 @@
     e.dataTransfer?.setData('text/document-id', String(doc.id));
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
   }}
-  onclick={() => goto(`/editor/${doc.id}`)}
-  onkeydown={(e) => e.key === 'Enter' && goto(`/editor/${doc.id}`)}
+  onclick={() => goto(editorUrl(doc.id))}
+  onkeydown={(e) => e.key === 'Enter' && goto(editorUrl(doc.id))}
 >
   <input
     type="checkbox"

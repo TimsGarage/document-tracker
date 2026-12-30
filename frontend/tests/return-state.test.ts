@@ -4,7 +4,9 @@ import {
   loadLibraryUrl,
   saveViewScroll,
   loadViewScroll,
-  viewKey
+  viewKey,
+  sanitizeLibraryUrl,
+  editorUrl
 } from '../src/lib/library/returnState';
 
 // Minimal in-memory sessionStorage stub (node test env has none).
@@ -74,6 +76,39 @@ describe('per-view scroll memory', () => {
     sessionStorage.setItem('documentos.library.scroll', '{not json');
     expect(loadViewScroll('root|-|')).toBe(0);
     expect(() => saveViewScroll('root|-|', 10)).not.toThrow();
+  });
+});
+
+describe('sanitizeLibraryUrl', () => {
+  it('accepts same-origin paths with query strings', () => {
+    expect(sanitizeLibraryUrl('/?folder=42&tag=7')).toBe('/?folder=42&tag=7');
+    expect(sanitizeLibraryUrl('/')).toBe('/');
+  });
+
+  it('rejects null, empty, absolute and protocol-relative URLs', () => {
+    expect(sanitizeLibraryUrl(null)).toBeNull();
+    expect(sanitizeLibraryUrl('')).toBeNull();
+    expect(sanitizeLibraryUrl('https://evil.example/x')).toBeNull();
+    expect(sanitizeLibraryUrl('//evil.example/x')).toBeNull();
+    expect(sanitizeLibraryUrl('folder=42')).toBeNull();
+  });
+});
+
+describe('editorUrl (return context travels with the navigation)', () => {
+  it('carries the current library path in ?from=', () => {
+    vi.stubGlobal('location', { pathname: '/', search: '?folder=42' });
+    expect(editorUrl(5)).toBe('/editor/5?from=%2F%3Ffolder%3D42');
+  });
+
+  it('includes the page param for search hits', () => {
+    vi.stubGlobal('location', { pathname: '/', search: '' });
+    expect(editorUrl(5, 3)).toBe('/editor/5?from=%2F&page=3');
+  });
+
+  it('falls back to / when location is unavailable (SSR)', () => {
+    vi.unstubAllGlobals();
+    stubSessionStorage();
+    expect(editorUrl(5)).toBe('/editor/5?from=%2F');
   });
 });
 
