@@ -110,11 +110,8 @@ func (s *Server) Search(c *gin.Context) {
 // SaveDocumentText handles PUT /api/documents/:id/text with body
 // {"pages": [{"page": 1, "text": "...", "scanned": false}, ...]}.
 func (s *Server) SaveDocumentText(c *gin.Context) {
-	id, ok := parseID(c, "id")
+	id, ok := s.ownedDocID(c)
 	if !ok {
-		return
-	}
-	if _, ok := s.ownedDocument(c, id); !ok {
 		return
 	}
 	var in struct {
@@ -150,11 +147,8 @@ func (s *Server) thumbPath(id uint64) string {
 
 // SaveThumbnail handles POST /api/documents/:id/thumb (image/png body).
 func (s *Server) SaveThumbnail(c *gin.Context) {
-	id, ok := parseID(c, "id")
+	id, ok := s.ownedDocID(c)
 	if !ok {
-		return
-	}
-	if _, ok := s.ownedDocument(c, id); !ok {
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<20))
@@ -175,11 +169,8 @@ func (s *Server) SaveThumbnail(c *gin.Context) {
 
 // GetThumbnail handles GET /api/documents/:id/thumb.
 func (s *Server) GetThumbnail(c *gin.Context) {
-	id, ok := parseID(c, "id")
+	id, ok := s.ownedDocID(c)
 	if !ok {
-		return
-	}
-	if _, ok := s.ownedDocument(c, id); !ok {
 		return
 	}
 	path := s.thumbPath(id)

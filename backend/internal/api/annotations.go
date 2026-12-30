@@ -14,11 +14,8 @@ import (
 // ListAnnotations handles GET /api/documents/:id/annotations (REST snapshot;
 // live sync normally happens over the WebSocket).
 func (s *Server) ListAnnotations(c *gin.Context) {
-	id, ok := parseID(c, "id")
+	id, ok := s.ownedDocID(c)
 	if !ok {
-		return
-	}
-	if _, ok := s.ownedDocument(c, id); !ok {
 		return
 	}
 	ops, err := s.st.ListAnnotations(id)
@@ -35,11 +32,8 @@ func (s *Server) ListAnnotations(c *gin.Context) {
 // UpsertAnnotations handles PUT /api/documents/:id/annotations with a JSON
 // array of annotation ops. The server stamps docId and updatedAt.
 func (s *Server) UpsertAnnotations(c *gin.Context) {
-	id, ok := parseID(c, "id")
+	id, ok := s.ownedDocID(c)
 	if !ok {
-		return
-	}
-	if _, ok := s.ownedDocument(c, id); !ok {
 		return
 	}
 	var ops []models.Annotation

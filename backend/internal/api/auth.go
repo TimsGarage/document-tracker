@@ -67,3 +67,17 @@ func (s *Server) ownedDocument(c *gin.Context, id uint64) (models.Document, bool
 	}
 	return doc, true
 }
+
+// ownedDocID parses the :id path param and verifies the document belongs to
+// the current user, writing 400/404 on failure. Handlers that need only the
+// document ID (not the row) use this instead of parseID + ownedDocument.
+func (s *Server) ownedDocID(c *gin.Context) (uint64, bool) {
+	id, ok := parseID(c, "id")
+	if !ok {
+		return 0, false
+	}
+	if _, ok := s.ownedDocument(c, id); !ok {
+		return 0, false
+	}
+	return id, true
+}

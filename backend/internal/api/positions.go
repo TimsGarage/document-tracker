@@ -19,11 +19,8 @@ const (
 // GetPosition handles GET /api/documents/:id/position — the saved reading
 // position of the current user in this document, or 204 when never saved.
 func (s *Server) GetPosition(c *gin.Context) {
-	id, ok := parseID(c, "id")
+	id, ok := s.ownedDocID(c)
 	if !ok {
-		return
-	}
-	if _, ok := s.ownedDocument(c, id); !ok {
 		return
 	}
 	var p models.DocumentPosition
@@ -49,11 +46,8 @@ type savePositionInput struct {
 // was when it saved (idle save or on leave), so scrolling back up and leaving
 // persists that higher position instead of an old maximum.
 func (s *Server) SavePosition(c *gin.Context) {
-	id, ok := parseID(c, "id")
+	id, ok := s.ownedDocID(c)
 	if !ok {
-		return
-	}
-	if _, ok := s.ownedDocument(c, id); !ok {
 		return
 	}
 	var in savePositionInput
