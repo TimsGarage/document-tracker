@@ -1,5 +1,5 @@
 import { PdfDoc } from './pdf';
-import { uploadThumb, type PageText } from '$lib/api';
+import { uploadThumb, apiBase, type PageText } from '$lib/api';
 
 /** cap pages we extract/OCR at upload time (huge PDFs stay fast) */
 export const MAX_EXTRACT_PAGES = 500;
@@ -45,7 +45,11 @@ export async function extractTextPages(file: File): Promise<PageText[]> {
 /** Render page 1 of an already-stored document to a PNG blob and upload it. */
 export async function ensureThumbnail(docId: number): Promise<boolean> {
   try {
-    const res = await fetch(`/api/files/${docId}`, { credentials: 'include' });
+    // MUST go through apiBase(): a relative /api/files/... URL hits the
+    // frontend host in split-host deployments (api on a separate domain),
+    // which has no such route — that produced a harmless but noisy 404 in
+    // the logs for every document without a thumbnail.
+    const res = await fetch(`${apiBase()}/api/files/${docId}`, { credentials: 'include' });
     if (!res.ok) return false;
     const blob = await renderThumbnailBlob(await res.blob());
     await uploadThumb(docId, blob);
