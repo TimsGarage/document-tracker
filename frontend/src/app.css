@@ -131,3 +131,30 @@ textarea:focus {
 }
 
 /* Icons are bundled inline SVGs (see lib/components/icons.ts) — no icon font. */
+
+/* Shared by the toolbar's contextual controls and the pen settings popover
+   (both components render width presets) — kept global so the styles exist
+   once instead of being duplicated in two scoped style blocks. */
+.width-preset {
+  padding: 6px 7px;
+  border-radius: 7px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+}
+
+.width-preset:hover {
+  background: var(--panel-4);
+  color: var(--text);
+}
+
+.width-preset.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.width-dot {
+  border-radius: 50%;
+  background: currentColor;
+  display: block;
+}
