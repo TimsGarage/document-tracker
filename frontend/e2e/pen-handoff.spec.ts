@@ -18,7 +18,11 @@ test('pen preview hands off to one saved stroke without an intermediate op', asy
   await expect(overlay.locator('path.shape')).toHaveCount(0);
   await expect(overlay.locator('path:not(.shape)')).toHaveCount(1);
   const livePath = await overlay.locator('path:not(.shape)').getAttribute('d');
-  expect(livePath).toContain('Q');
+  // Live preview is a cheap polyline since the main-thread freeze fix
+  // (samples are buffered per animation frame; the curved outline is only
+  // computed for the saved op). It must still track the stroke.
+  expect(livePath).toMatch(/^M/);
+  expect(livePath).toContain('L');
   expect(livePath).not.toContain('NaN');
 
   await page.mouse.up();

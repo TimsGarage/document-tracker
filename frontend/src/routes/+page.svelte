@@ -99,6 +99,18 @@
     prevNav = { folder: f, tag: t };
   });
 
+  // Parse the URL synchronously at component init — BEFORE any $effect can
+  // run. Previously urlToState() ran in onMount, but $effect executes first
+  // on mount: the mirror effect saw the default root state, computed '/'
+  // as the canonical URL and replaceState'd it — stripping ?folder=… on
+  // every mount. That is what broke the editor back button: it navigated
+  // to /?folder=10 correctly, and the library mount immediately ate the
+  // parameter (deep links on fresh loads were equally affected).
+  if (typeof window !== 'undefined') {
+    urlToState();
+    prevNav = { folder: store.selFolder, tag: store.selTag };
+  }
+
   // ---------- per-session scroll memory ----------
   // The scroll offset of each library view (folder/tag/search) is saved while
   // scrolling and restored when returning from a PDF — client-side only,
@@ -118,7 +130,8 @@
   }
 
   onMount(() => {
-    urlToState(); // deep link / refresh with ?folder=&tag=&q=
+    // URL state was already parsed synchronously at component init (see
+    // above) — do NOT re-parse here, the mirror effect may already have run.
     window.addEventListener('popstate', onPop);
     void init();
     return () => window.removeEventListener('popstate', onPop);
