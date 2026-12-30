@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '$lib/components/Icon.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -6,14 +7,56 @@
   import { fmtSize, fmtRelativeDate, type LibraryStore } from './store.svelte';
   import { ensureThumbnail } from '$lib/pdf/extract';
   import { editorUrl } from './returnState';
+  import { apiBase } from '$lib/api';
   import type { DocumentDto } from '$lib/types';
 
   let { store, doc }: { store: LibraryStore; doc: DocumentDto } = $props();
 
-  let thumbFailed = $state(false);
-  let thumbTried = false;
-  let thumbLoaded = $state(false);
-  let thumbSrc = $state(`/api/documents/${doc.id}/thumb`);
+  let cardEl: HTMLElement;
+  let thumbSrc = $state('');
+  let thumbState = $state<'loading' | 'ok' | 'none'>('loading');
+
+  // Thumbnails are loaded via fetch(), NOT a direct <img src>: an <img>
+  // receiving 204/404 logs a red "Failed to load resource" console error for
+  // every card without a preview, and a relative src would hit the frontend
+  // host in split-host deployments. fetch() stays silent for non-OK statuses
+  // and lets us self-heal (generate + upload a preview) without noise.
+  async function loadThumb(): Promise<void> {
+    const url = `${apiBase()}/api/documents/${doc.id}/thumb`;
+    const fetchThumb = async (u: string): Promise<boolean> => {
+      const res = await fetch(u, { credentials: 'include' });
+      // Exactly 200: res.ok is also true for 204 (no preview stored yet),
+      // which must fall through to the self-heal path, not render an empty blob.
+      if (res.status !== 200) return false;
+      thumbSrc = URL.createObjectURL(await res.blob());
+      thumbState = 'ok';
+      return true;
+    };
+    try {
+      if (await fetchThumb(url)) return;
+      // No preview stored yet: render page 1 client-side, upload it, retry once.
+      if ((await ensureThumbnail(doc.id)) && (await fetchThumb(`${url}?v=${Date.now()}`))) return;
+    } catch { /* network error — fall through to the placeholder icon */ }
+    thumbState = 'none';
+  }
+
+  onMount(() => {
+    // Lazy like the old loading="lazy": only load when the card nears the viewport.
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          void loadThumb();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    io.observe(cardEl);
+    return () => {
+      io.disconnect();
+      if (thumbSrc) URL.revokeObjectURL(thumbSrc);
+    };
+  });
 </script>
 
 <div
@@ -22,6 +65,7 @@
   role="button"
   tabindex="0"
   draggable="true"
+  bind:this={cardEl}
   ondragstart={(e) => {
     e.dataTransfer?.setData('text/document-id', String(doc.id));
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
@@ -36,34 +80,12 @@
     onclick={(e) => { e.stopPropagation(); store.toggleSelect(doc.id); }}
     title="Select for bulk actions"
   />
-  {#if !thumbFailed}
-    <img
-      class="thumb"
-      class:loaded={thumbLoaded}
-      src={thumbSrc}
-      alt=""
-      loading="lazy"
-      onload={() => (thumbLoaded = true)}
-      onerror={() => {
-        // no thumbnail stored (doc uploaded before thumbnails existed):
-        // render page 1 client-side, upload it, then show it
-        if (!thumbTried) {
-          thumbTried = true;
-          void ensureThumbnail(doc.id).then((ok) => {
-            if (ok) {
-              thumbSrc = `/api/documents/${doc.id}/thumb?v=${Date.now()}`;
-              thumbFailed = false;
-            } else {
-              thumbFailed = true;
-            }
-          });
-        } else {
-          thumbFailed = true;
-        }
-      }}
-    />
-  {:else}
+  {#if thumbState === 'ok'}
+    <img class="thumb loaded" src={thumbSrc} alt="" />
+  {:else if thumbState === 'none'}
     <Icon name="picture_as_pdf" size={34} />
+  {:else}
+    <div class="thumb placeholder" aria-hidden="true"></div>
   {/if}
   <span class="title" title={doc.title}>{doc.title}</span>
   <span class="meta">{fmtSize(doc.size)} · Edited {fmtRelativeDate(doc.updatedAt)}</span>
@@ -129,6 +151,10 @@
 
   .doc-card .thumb.loaded {
     opacity: 1;
+  }
+
+  .doc-card .thumb.placeholder {
+    opacity: 1; /* dark panel box while the fetch is in flight */
   }
 
   .title {
