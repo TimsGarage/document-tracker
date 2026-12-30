@@ -77,10 +77,20 @@ export function clamp(v: number, lo: number, hi: number): number {
 
 /** Pick the line index nearest to a point (vertical containment with padding). */
 function pickLineIndex(lines: TextItemLike[][], p: PdfPoint): number {
-  let best = 0;
+  // Column-aware: prefer lines whose horizontal span (padded) contains the
+  // point, so a click in the right column never snaps to a left-column line
+  // at the same height. Falls back to vertical-only when no line qualifies
+  // (e.g. the point is out in the margin) — identical to the old behavior.
+  const hPad = (r: PdfRect) => Math.max(r.h, 4);
+  const xQualified = lines
+    .map((line, i) => ({ i, r: lineBoundingRect(line) }))
+    .filter(({ r }) => p.x >= r.x - hPad(r) && p.x <= rectRight(r) + hPad(r));
+  const candidates = xQualified.length
+    ? xQualified
+    : lines.map((line, i) => ({ i, r: lineBoundingRect(line) }));
+  let best = candidates[0]?.i ?? 0;
   let bestScore = Infinity;
-  lines.forEach((line, i) => {
-    const r = lineBoundingRect(line);
+  for (const { i, r } of candidates) {
     const pad = r.h * 0.5;
     const inside = p.y >= r.y - pad && p.y <= rectTop(r) + pad;
     const score = (inside ? 0 : 1000) + Math.abs(p.y - (r.y + r.h / 2));
@@ -88,7 +98,7 @@ function pickLineIndex(lines: TextItemLike[][], p: PdfPoint): number {
       bestScore = score;
       best = i;
     }
-  });
+  }
   return best;
 }
 
@@ -235,8 +245,75 @@ function sameLine(a: PdfRect, b: PdfRect): boolean {
   return Math.abs(ca - cb) <= tol;
 }
 
+/**
+ * Detect a vertical gutter that splits the page's text into two independent
+ * columns (two-page scan spreads, two-column paper layouts). Returns the x
+ * of the gutter midpoint, or null for normal single-column pages.
+ *
+ * A gutter is a vertical strip at least MIN_GUTTER wide that no text item
+ * enters (except a few full-width crossers like headers, assigned by center).
+ * Requiring the strip to be empty across the WHOLE page height is what keeps
+ * single-column pages (word gaps never align vertically through every line)
+ * from being misdetected.
+ */
+const MIN_GUTTER = 20;
+const splitCache = new WeakMap<object, number | null>();
+
+export function detectColumnSplit<T extends TextItemLike>(items: T[]): number | null {
+  if (items.length < 6) return null;
+  const cached = splitCache.get(items);
+  if (cached !== undefined) return cached;
+  const result = computeColumnSplit(items);
+  splitCache.set(items, result);
+  return result;
+}
+
+function computeColumnSplit<T extends TextItemLike>(items: T[]): number | null {
+  const edges = new Set<number>();
+  for (const it of items) {
+    if (it.rect.w <= 0) continue;
+    edges.add(it.rect.x);
+    edges.add(rectRight(it.rect));
+  }
+  const sorted = [...edges].sort((a, b) => a - b);
+  const maxCrossers = Math.max(2, Math.floor(items.length * 0.05));
+  let best: { x: number; balance: number } | null = null;
+  for (let i = 0; i + 1 < sorted.length; i++) {
+    const a = sorted[i];
+    const b = sorted[i + 1];
+    if (b - a < MIN_GUTTER) continue;
+    // consecutive edges ⇒ any item touching (a,b) fully spans the strip
+    let crossers = 0;
+    let left = 0;
+    let right = 0;
+    for (const it of items) {
+      if (it.rect.w <= 0) continue;
+      if (it.rect.x < b && rectRight(it.rect) > a) crossers++;
+      else if (rectRight(it.rect) <= a) left++;
+      else right++;
+    }
+    if (crossers > maxCrossers || left < 3 || right < 3) continue;
+    const balance = Math.min(left, right);
+    if (!best || balance > best.balance) best = { x: (a + b) / 2, balance };
+  }
+  return best ? best.x : null;
+}
+
 /** Group text items into lines (each line sorted left-to-right, lines top-to-bottom). */
 export function groupIntoLines<T extends TextItemLike>(items: T[]): T[][] {
+  const split = detectColumnSplit(items);
+  if (split === null) return groupRows(items);
+  // Gutter page: each column reads top-to-bottom on its own; the left column
+  // comes first in reading order (left page, then right page of a spread).
+  const left: T[] = [];
+  const right: T[] = [];
+  for (const it of items) {
+    (it.rect.x + it.rect.w / 2 < split ? left : right).push(it);
+  }
+  return [...groupRows(left), ...groupRows(right)];
+}
+
+function groupRows<T extends TextItemLike>(items: T[]): T[][] {
   const sorted = [...items].sort(
     (a, b) => rectTop(b.rect) - rectTop(a.rect) || a.rect.x - b.rect.x
   );
