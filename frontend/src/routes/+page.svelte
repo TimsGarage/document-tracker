@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import Icon from '$lib/components/Icon.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -10,10 +10,12 @@
   import TagModal from '$lib/library/TagModal.svelte';
   import EditDocModal from '$lib/library/EditDocModal.svelte';
   import { LibraryStore } from '$lib/library/store.svelte';
-  import { loadPrefs } from '$lib/prefs.svelte';
-  import { saveLibraryUrl, loadViewScroll, saveViewScroll, viewKey, editorUrl } from '$lib/library/returnState';
+  import { createViewSync } from '$lib/library/viewSync.svelte';
+  import { editorUrl } from '$lib/library/returnState';
 
   const store = new LibraryStore();
+  // URL mirroring, scroll memory and mount init live in this module.
+  const viewSync = createViewSync(store);
 
   const currentFolderName = $derived.by(() => {
     if (store.selTag !== null) {
@@ -55,103 +57,7 @@
     if (!store.showEditModal) store.editingDoc = null;
   });
 
-  // ---------- browser-history integration ----------
-  // The library state (folder/tag/search) is mirrored into the URL query
-  // string, so the browser back/forward buttons navigate folders and filters.
-  let restoring = false;
-
-  function stateToUrl(): string {
-    const usp = new URLSearchParams();
-    if (store.selFolder !== null) usp.set('folder', String(store.selFolder));
-    if (store.selTag !== null) usp.set('tag', String(store.selTag));
-    if (store.q.trim()) usp.set('q', store.q.trim());
-    const qs = usp.toString();
-    return qs ? `/?${qs}` : '/';
-  }
-
-  function urlToState(): void {
-    const usp = new URL(window.location.href).searchParams;
-    const f = usp.get('folder');
-    store.selFolder = f === null ? null : f === 'unfiled' ? 'unfiled' : Number(f) || null;
-    const t = usp.get('tag');
-    store.selTag = t === null ? null : Number(t) || null;
-    store.q = usp.get('q') ?? '';
-  }
-
-  // user-driven state changes -> history entry. Folder/tag jumps push (back
-  // button steps out of the folder); search text replaces (no per-keystroke
-  // history spam). The URL is also remembered per session so the editor's
-  // back button returns to this exact view (folder + filters) after a PDF.
-  let prevNav = { folder: null as number | 'unfiled' | null, tag: null as number | null };
-  $effect(() => {
-    const f = store.selFolder;
-    const t = store.selTag;
-    void store.q;
-    if (restoring) {
-      prevNav = { folder: f, tag: t };
-      return;
-    }
-    const url = stateToUrl();
-    saveLibraryUrl(url);
-    if (url === window.location.pathname + window.location.search) return;
-    const navChanged = f !== prevNav.folder || t !== prevNav.tag;
-    history[navChanged ? 'pushState' : 'replaceState'](null, '', url);
-    prevNav = { folder: f, tag: t };
-  });
-
-  // Parse the URL synchronously at component init — BEFORE any $effect can
-  // run. Invariant: the mirror effect below must never observe the default
-  // root state while the address bar carries ?folder=…/ ?tag=…/ ?q=…,
-  // otherwise it replaceState's the URL to '/' and strips the deep link.
-  // $effect executes before onMount on first mount, so onMount must not be
-  // the place that parses the URL.
-  if (typeof window !== 'undefined') {
-    urlToState();
-    prevNav = { folder: store.selFolder, tag: store.selTag };
-  }
-
-  // ---------- per-session scroll memory ----------
-  // The scroll offset of each library view (folder/tag/search) is saved while
-  // scrolling and restored when returning from a PDF — client-side only,
-  // lives in sessionStorage and dies with the tab session.
-  let docArea: HTMLElement | undefined;
-  let scrollRaf = false;
-
-  const currentViewKey = (): string => viewKey(store.selFolder, store.selTag, store.q);
-
-  function onDocScroll(): void {
-    if (scrollRaf) return;
-    scrollRaf = true;
-    requestAnimationFrame(() => {
-      scrollRaf = false;
-      if (docArea) saveViewScroll(currentViewKey(), docArea.scrollTop);
-    });
-  }
-
-  onMount(() => {
-    // URL state was already parsed synchronously at component init (see
-    // above) — do NOT re-parse here, the mirror effect may already have run.
-    window.addEventListener('popstate', onPop);
-    void init();
-    return () => window.removeEventListener('popstate', onPop);
-  });
-
-  async function init(): Promise<void> {
-    // server-persisted sort + layout first, so the first paint is already
-    // sorted the way the user left it (cross-session, cross-device)
-    await loadPrefs();
-    store.applyPrefs();
-    await store.refreshAll();
-    // returning from a PDF (or a reload): restore this view's scroll offset
-    await tick();
-    if (docArea) docArea.scrollTop = loadViewScroll(currentViewKey());
-  }
-
-  function onPop(): void {
-    restoring = true;
-    urlToState();
-    restoring = false;
-  }
+  onMount(() => viewSync.mount());
 </script>
 
 <div class="library">
@@ -241,8 +147,8 @@
     <div
       class="doc-area"
       class:drag={store.dragOver}
-      bind:this={docArea}
-      onscroll={onDocScroll}
+      bind:this={viewSync.ui.docArea}
+      onscroll={viewSync.onDocScroll}
       ondragover={(e) => { e.preventDefault(); store.dragOver = true; }}
       ondragleave={() => (store.dragOver = false)}
       ondrop={(e) => { e.preventDefault(); store.dragOver = false; store.onUpload(e.dataTransfer?.files ?? null); }}
